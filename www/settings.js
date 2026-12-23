@@ -25,6 +25,9 @@ const Settings = {
                 const res = await fetch(endpoint, options);
                 if (res.status === 401) { window.location.href = '/login.html'; return; }
                 
+                // Errors from outside the API, such as a 502, are not JSON
+                const isJSON = (res.headers.get('content-type') || '').includes('application/json');
+                if (!isJSON) throw new Error(`Unexpected response from the server (${res.status})`);
                 const json = await res.json();
                 if (!res.ok) throw new Error(json.error || json.message || 'Request failed');
                 return json.success ? json.data : json;
@@ -97,13 +100,6 @@ const Settings = {
                 document.getElementById('settingsUsername').value = user.username;
                 document.getElementById('settingsEmail').value = user.email;
             } catch (e) {}
-
-            // Load Preferences
-            try {
-                const prefs = await Settings.api.get('/api/v1/preferences');
-                document.getElementById('prefEmailEnabled').checked = prefs.email_enabled;
-                document.getElementById('prefFrequency').value = prefs.frequency || 'immediate';
-            } catch (e) {}
         },
 
         updateProfile: async (e) => {
@@ -135,19 +131,6 @@ const Settings = {
                 Settings.ui.showToast('Success', 'Password changed successfully');
                 document.getElementById('passwordForm').reset();
             } catch (e) {}
-        },
-
-        updatePreferences: async (e) => {
-            e.preventDefault();
-            const body = {
-                email_enabled: document.getElementById('prefEmailEnabled').checked,
-                frequency: document.getElementById('prefFrequency').value
-            };
-
-            try {
-                await Settings.api.put('/api/v1/preferences', body);
-                Settings.ui.showToast('Success', 'Preferences saved');
-            } catch (e) {}
         }
     }
 };
@@ -164,7 +147,6 @@ document.addEventListener('DOMContentLoaded', () => {
     // Form Handlers
     document.getElementById('profileForm').addEventListener('submit', Settings.actions.updateProfile);
     document.getElementById('passwordForm').addEventListener('submit', Settings.actions.updatePassword);
-    document.getElementById('preferencesForm').addEventListener('submit', Settings.actions.updatePreferences);
 
     // Sidebar Toggle (Mobile)
     document.getElementById('mobileMenuBtn').addEventListener('click', () => {
