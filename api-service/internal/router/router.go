@@ -33,7 +33,7 @@ func Setup(app *config.Application) http.Handler {
 	// 3. Inject into Handlers
 	h := handlers.New(app, userService)
 
-	mw := middleware.New(app)
+	mw := middleware.New(app, userService)
 
 	// Apply global middleware in order of execution
 	router.Use(mw.RequestID) // First: Add request ID

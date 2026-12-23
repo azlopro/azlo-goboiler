@@ -3,18 +3,30 @@ package models
 
 import (
 	"time"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
 // User represents a user in the system
 type User struct {
-	ID           string     `json:"id" db:"id"`
-	Username     string     `json:"username" db:"username"`
-	Email        string     `json:"email" db:"email"`
-	PasswordHash string     `json:"-" db:"password_hash"` // Never serialize to JSON
-	IsActive     bool       `json:"is_active" db:"is_active"`
-	CreatedAt    time.Time  `json:"created_at" db:"created_at"`
-	UpdatedAt    time.Time  `json:"updated_at" db:"updated_at"`
-	LastLogin    *time.Time `json:"last_login,omitempty" db:"last_login"`
+	ID           string `json:"id" db:"id"`
+	Username     string `json:"username" db:"username"`
+	Email        string `json:"email" db:"email"`
+	PasswordHash string `json:"-" db:"password_hash"` // Never serialize to JSON
+	IsActive     bool   `json:"is_active" db:"is_active"`
+	// SessionVersion goes up on every password change, which invalidates all
+	// tokens issued before it.
+	SessionVersion int        `json:"-" db:"session_version"`
+	CreatedAt      time.Time  `json:"created_at" db:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at" db:"updated_at"`
+	LastLogin      *time.Time `json:"last_login,omitempty" db:"last_login"`
+}
+
+// SessionClaims is the content of a login token. Tokens without a version are
+// read as version 0, the value every account starts with.
+type SessionClaims struct {
+	jwt.RegisteredClaims
+	SessionVersion int `json:"sv"`
 }
 
 type UserPreferences struct {

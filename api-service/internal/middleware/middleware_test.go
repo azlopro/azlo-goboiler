@@ -18,6 +18,10 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
+type activeSessions struct{}
+
+func (activeSessions) SessionValid(context.Context, string, int) (bool, error) { return true, nil }
+
 func testApp(t *testing.T) *config.Application {
 	client := redis.NewClient(&redis.Options{Addr: miniredis.RunT(t).Addr()})
 	t.Cleanup(func() { client.Close() })
@@ -51,7 +55,7 @@ func TestClientIPIgnoresForwardedFor(t *testing.T) {
 }
 
 func TestPanicBehindTimeoutIsRecovered(t *testing.T) {
-	mw := New(testApp(t))
+	mw := New(testApp(t), nil)
 	h := mw.Recovery(mw.Timeout(time.Second)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
 		panic("boom")
 	})))
@@ -61,7 +65,7 @@ func TestPanicBehindTimeoutIsRecovered(t *testing.T) {
 }
 
 func TestTimeoutReturns503(t *testing.T) {
-	h := New(testApp(t)).Timeout(10 * time.Millisecond)(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+	h := New(testApp(t), nil).Timeout(10 * time.Millisecond)(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
 		<-r.Context().Done()
 	}))
 	w := httptest.NewRecorder()
@@ -70,7 +74,7 @@ func TestTimeoutReturns503(t *testing.T) {
 }
 
 func TestRequestIDRejectsUnsafeValues(t *testing.T) {
-	h := New(testApp(t)).RequestID(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	h := New(testApp(t), nil).RequestID(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	for in, kept := range map[string]bool{"abc-123": true, `x","admin":"true`: false} {
 		r := httptest.NewRequest("GET", "/", nil)
 		r.Header.Set("X-Request-ID", in)
@@ -89,7 +93,7 @@ func TestMaxBody(t *testing.T) {
 
 func TestJWTRequiresIssuerAndHS256(t *testing.T) {
 	app := testApp(t)
-	h := New(app).JWT(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }))
+	h := New(app, activeSessions{}).JWT(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusOK) }))
 	exp := jwt.NewNumericDate(time.Now().Add(time.Hour))
 	cases := []struct {
 		name   string

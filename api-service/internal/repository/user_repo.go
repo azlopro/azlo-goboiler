@@ -77,11 +77,11 @@ func (r *PostgresUserRepository) GetByID(ctx context.Context, id string) (*model
 func (r *PostgresUserRepository) GetByEmailOrUsername(ctx context.Context, email, username string) (*models.User, error) {
 	var user models.User
 	query := `
-		SELECT id, username, email, password_hash, is_active, created_at, updated_at 
+		SELECT id, username, email, password_hash, is_active, created_at, updated_at, session_version 
 		FROM auth.users WHERE (username = $1 OR email = $2) AND is_active = true`
 	err := r.db.QueryRow(ctx, query, username, email).Scan(
 		&user.ID, &user.Username, &user.Email, &user.PasswordHash,
-		&user.IsActive, &user.CreatedAt, &user.UpdatedAt)
+		&user.IsActive, &user.CreatedAt, &user.UpdatedAt, &user.SessionVersion)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, nil
@@ -102,9 +102,23 @@ func (r *PostgresUserRepository) Update(ctx context.Context, user *models.User) 
 	return err
 }
 
-func (r *PostgresUserRepository) UpdatePassword(ctx context.Context, userID, hash string) error {
-	_, err := r.db.Exec(ctx, "UPDATE auth.users SET password_hash = $1, updated_at = $2 WHERE id = $3", hash, time.Now(), userID)
-	return err
+func (r *PostgresUserRepository) UpdatePassword(ctx context.Context, userID, hash string) (int, error) {
+	var version int
+	err := r.db.QueryRow(ctx, `
+		UPDATE auth.users
+		SET password_hash = $1, updated_at = $2, session_version = session_version + 1
+		WHERE id = $3 AND is_active = true
+		RETURNING session_version`, hash, time.Now(), userID).Scan(&version)
+	return version, err
+}
+
+// SessionValid reports whether the user is active and version is still current.
+func (r *PostgresUserRepository) SessionValid(ctx context.Context, userID string, version int) (bool, error) {
+	var valid bool
+	err := r.db.QueryRow(ctx, `
+		SELECT EXISTS(SELECT 1 FROM auth.users
+		WHERE id = $1 AND is_active = true AND session_version = $2)`, userID, version).Scan(&valid)
+	return valid, err
 }
 
 func (r *PostgresUserRepository) UpdateLastLogin(ctx context.Context, userID string) error {

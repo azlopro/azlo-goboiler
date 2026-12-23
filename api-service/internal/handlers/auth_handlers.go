@@ -123,22 +123,26 @@ func (h *Handlers) Auth(w http.ResponseWriter, r *http.Request) {
 		Str("username", resp.User.Username).
 		Msg("User authenticated successfully")
 
-	// Set the secure, HttpOnly cookie using the token from the service
-	http.SetCookie(w, &http.Cookie{
-		Name:     "jwt_token",
-		Value:    resp.Token,
-		Expires:  time.Unix(resp.ExpiresAt, 0),
-		HttpOnly: true,                 // Prevents JS access
-		Secure:   true,                 // Only send over HTTPS
-		Path:     "/",                  // Available to entire site
-		SameSite: http.SameSiteLaxMode, // Good security default
-	})
+	setSessionCookie(w, resp)
 
 	// Return success response without the token (it's in the cookie)
 	writeSuccess(w, h.app, map[string]interface{}{
 		"expires_at": resp.ExpiresAt,
 		"user":       resp.User,
 	}, "Authentication successful")
+}
+
+// setSessionCookie stores the login token where page scripts cannot read it.
+func setSessionCookie(w http.ResponseWriter, session *models.LoginResponse) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     "jwt_token",
+		Value:    session.Token,
+		Expires:  time.Unix(session.ExpiresAt, 0),
+		HttpOnly: true,                 // Prevents JS access
+		Secure:   true,                 // Only send over HTTPS
+		Path:     "/",                  // Available to entire site
+		SameSite: http.SameSiteLaxMode, // Good security default
+	})
 }
 
 // Logout handles user logout by clearing the auth cookie

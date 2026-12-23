@@ -131,6 +131,11 @@ func InitializeSchema(db *pgxpool.Pool) error {
 		return fmt.Errorf("failed to create users table: %v", err)
 	}
 
+	// Added after the first release, so existing databases need it too
+	if _, err := db.Exec(ctx, "ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS session_version INTEGER NOT NULL DEFAULT 0;"); err != nil {
+		return fmt.Errorf("failed to add session_version column: %v", err)
+	}
+
 	// Create indexes for users table
 	userIndexes := []string{
 		"CREATE INDEX IF NOT EXISTS idx_users_email ON auth.users(email);",

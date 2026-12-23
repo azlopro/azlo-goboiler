@@ -14,7 +14,9 @@ type UserRepository interface {
 
 	// User Management
 	Update(ctx context.Context, user *models.User) error
-	UpdatePassword(ctx context.Context, userID, hash string) error
+	// UpdatePassword also raises the session version and returns the new one.
+	UpdatePassword(ctx context.Context, userID, hash string) (int, error)
+	SessionValid(ctx context.Context, userID string, version int) (bool, error)
 	UpdateLastLogin(ctx context.Context, userID string) error
 	List(ctx context.Context, limit, offset int) ([]models.User, error)
 	Count(ctx context.Context) (int, error)
@@ -26,9 +28,11 @@ type UserService interface {
 	Register(ctx context.Context, req models.RegisterRequest) (*models.RegisterResponse, error)
 	Login(ctx context.Context, req models.LoginRequest) (*models.LoginResponse, error)
 
+	SessionValid(ctx context.Context, userID string, version int) (bool, error)
+
 	// User Management
 	GetProfile(ctx context.Context, userID string) (*models.User, error)
 	UpdateProfile(ctx context.Context, userID string, req models.UpdateUserRequest) error
-	ChangePassword(ctx context.Context, userID string, req models.ChangePasswordRequest) error
+	ChangePassword(ctx context.Context, userID string, req models.ChangePasswordRequest) (*models.LoginResponse, error)
 	GetUsers(ctx context.Context, page, limit int) ([]models.User, *models.PaginationMetadata, error)
 }

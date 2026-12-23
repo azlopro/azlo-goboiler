@@ -154,7 +154,8 @@ func (h *Handlers) ChangePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := h.service.ChangePassword(r.Context(), userID, req); err != nil {
+	session, err := h.service.ChangePassword(r.Context(), userID, req)
+	if err != nil {
 		if err.Error() == "current password is incorrect" {
 			writeError(w, h.app, http.StatusUnauthorized, err.Error())
 			return
@@ -164,5 +165,7 @@ func (h *Handlers) ChangePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// All sessions were ended, so keep this user logged in with a new one
+	setSessionCookie(w, session)
 	writeSuccess(w, h.app, nil, "Password updated successfully")
 }

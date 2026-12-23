@@ -41,8 +41,14 @@ func (m *MockUserRepository) Update(ctx context.Context, user *models.User) erro
 	return m.Called(ctx, user).Error(0)
 }
 
-func (m *MockUserRepository) UpdatePassword(ctx context.Context, userID, hash string) error {
-	return m.Called(ctx, userID, hash).Error(0)
+func (m *MockUserRepository) UpdatePassword(ctx context.Context, userID, hash string) (int, error) {
+	args := m.Called(ctx, userID, hash)
+	return args.Int(0), args.Error(1)
+}
+
+func (m *MockUserRepository) SessionValid(ctx context.Context, userID string, version int) (bool, error) {
+	args := m.Called(ctx, userID, version)
+	return args.Bool(0), args.Error(1)
 }
 
 func (m *MockUserRepository) UpdateLastLogin(ctx context.Context, userID string) error {

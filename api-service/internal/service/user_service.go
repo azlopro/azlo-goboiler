@@ -65,10 +65,18 @@ func (s *UserService) Login(ctx context.Context, req models.LoginRequest) (*mode
 
 	_ = s.repo.UpdateLastLogin(ctx, user.ID)
 
+	return s.issueSession(user)
+}
+
+// issueSession signs a login token for the user's current session version.
+func (s *UserService) issueSession(user *models.User) (*models.LoginResponse, error) {
 	expirationTime := time.Now().Add(s.config.GetJWTExpiration())
-	claims := &jwt.RegisteredClaims{
-		Subject: user.ID, ExpiresAt: jwt.NewNumericDate(expirationTime),
-		IssuedAt: jwt.NewNumericDate(time.Now()), Issuer: config.JWTIssuer,
+	claims := &models.SessionClaims{
+		RegisteredClaims: jwt.RegisteredClaims{
+			Subject: user.ID, ExpiresAt: jwt.NewNumericDate(expirationTime),
+			IssuedAt: jwt.NewNumericDate(time.Now()), Issuer: config.JWTIssuer,
+		},
+		SessionVersion: user.SessionVersion,
 	}
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
 	tokenString, err := token.SignedString([]byte(s.config.App_Secret))
@@ -80,6 +88,11 @@ func (s *UserService) Login(ctx context.Context, req models.LoginRequest) (*mode
 		Token: tokenString, ExpiresAt: expirationTime.Unix(),
 		User: models.UserSummary{ID: user.ID, Username: user.Username, Email: user.Email},
 	}, nil
+}
+
+// SessionValid reports whether a token's session has not been revoked.
+func (s *UserService) SessionValid(ctx context.Context, userID string, version int) (bool, error) {
+	return s.repo.SessionValid(ctx, userID, version)
 }
 
 // --- User Management Methods ---
@@ -105,24 +118,29 @@ func (s *UserService) UpdateProfile(ctx context.Context, userID string, req mode
 	return s.repo.Update(ctx, user)
 }
 
-func (s *UserService) ChangePassword(ctx context.Context, userID string, req models.ChangePasswordRequest) error {
+// ChangePassword ends all existing sessions and returns a new one for the caller.
+func (s *UserService) ChangePassword(ctx context.Context, userID string, req models.ChangePasswordRequest) (*models.LoginResponse, error) {
 	user, err := s.repo.GetByID(ctx, userID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	// Verify old password
 	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(req.CurrentPassword)); err != nil {
-		return errors.New("current password is incorrect")
+		return nil, errors.New("current password is incorrect")
 	}
 
 	// Hash new password
 	newHash, err := bcrypt.GenerateFromPassword([]byte(req.NewPassword), bcrypt.DefaultCost)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
-	return s.repo.UpdatePassword(ctx, userID, string(newHash))
+	user.SessionVersion, err = s.repo.UpdatePassword(ctx, userID, string(newHash))
+	if err != nil {
+		return nil, err
+	}
+	return s.issueSession(user)
 }
 
 func (s *UserService) GetUsers(ctx context.Context, page, limit int) ([]models.User, *models.PaginationMetadata, error) {

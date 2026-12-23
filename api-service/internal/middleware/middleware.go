@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"azlo-goboiler/internal/config"
+	"azlo-goboiler/internal/models"
 
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
@@ -21,12 +22,18 @@ import (
 	"golang.org/x/time/rate"
 )
 
-type Middleware struct {
-	app *config.Application
+// SessionChecker reports whether a token's session is still valid.
+type SessionChecker interface {
+	SessionValid(ctx context.Context, userID string, version int) (bool, error)
 }
 
-func New(app *config.Application) *Middleware {
-	return &Middleware{app: app}
+type Middleware struct {
+	app      *config.Application
+	sessions SessionChecker
+}
+
+func New(app *config.Application, sessions SessionChecker) *Middleware {
+	return &Middleware{app: app, sessions: sessions}
 }
 
 // --- RESPONSE WRITER for logging ---
@@ -150,7 +157,7 @@ func (mw *Middleware) JWT(next http.Handler) http.Handler {
 		}
 
 		tokenString := cookie.Value
-		claims := &jwt.RegisteredClaims{}
+		claims := &models.SessionClaims{}
 
 		token, err := jwt.ParseWithClaims(tokenString, claims, func(token *jwt.Token) (interface{}, error) {
 			if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
@@ -189,6 +196,18 @@ func (mw *Middleware) JWT(next http.Handler) http.Handler {
 				Str("request_id", requestID).
 				Msg("Invalid token used")
 			writeJSONError(w, http.StatusUnauthorized, "Invalid token", requestID)
+			return
+		}
+
+		// The signature is good, but the session may have been revoked
+		valid, err := mw.sessions.SessionValid(r.Context(), claims.Subject, claims.SessionVersion)
+		if err != nil {
+			mw.app.Logger.Error().Str("request_id", requestID).Err(err).Msg("Session check failed")
+			writeJSONError(w, http.StatusServiceUnavailable, "Service temporarily unavailable", requestID)
+			return
+		}
+		if !valid {
+			writeJSONError(w, http.StatusUnauthorized, "Session is no longer valid", requestID)
 			return
 		}
 
