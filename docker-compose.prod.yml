@@ -32,8 +32,6 @@ services:
 
   loki:
     image: grafana/loki:latest
-    ports:
-      - "3100:3100"
     volumes:
       # Config can stay same as dev if no specific S3/Backend required yet
       - ${PWD}/loki/loki-config.yml:/etc/loki/config.yml:ro
@@ -48,8 +46,6 @@ services:
     # User 10001 to match the custom Dockerfile logic if used, or default
     user: "10001:10001"
     command: ["-config.file=/etc/tempo/tempo-config.yml"]
-    ports:
-      - "3200:3200"
     volumes:
       - ${PWD}/tempo/tempo-config.yml:/etc/tempo/tempo-config.yml:ro
       - tempo_data:/data
@@ -91,8 +87,6 @@ services:
   prometheus:
     image: prom/prometheus:latest
     user: "nobody"
-    ports:
-      - "${PROMETHEUS_PORT}:9090"
     volumes:
       # Use the PROD config (with dns_sd_configs)
       - ${PWD}/prometheus/prometheus.prod.yml:/etc/prometheus/prometheus.yml:ro
@@ -167,7 +161,7 @@ services:
   # --- DATA SERVICES ---
 
   redis:
-    image: redis:8.0.2-alpine
+    image: redis:8.0.6-alpine
     user: "redis:redis"
     command: >
       sh -c "redis-server --requirepass $$(cat /run/secrets/redis_password)"
@@ -188,7 +182,7 @@ services:
   db:
     image: postgres:18-alpine
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - postgres_data:/var/lib/postgresql
       - ${PWD}/certs:/etc/ssl/certs:ro
       - ${PWD}/scripts/init-db-ssl.sh:/docker-entrypoint-initdb.d/init-db-ssl.sh:ro
     command:

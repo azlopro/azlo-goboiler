@@ -5,16 +5,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"net/http"
+	"regexp"
 	"runtime/debug"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"azlo-goboiler/internal/config"
 
-	"github.com/go-redis/redis/v8"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 	"go.opentelemetry.io/otel/trace"
@@ -48,10 +48,14 @@ func (rw *responseWriter) Write(b []byte) (int, error) {
 }
 
 // --- REQUEST ID MIDDLEWARE ---
+
+// Client-supplied IDs end up in logs and JSON, so only a safe format is accepted.
+var validRequestID = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
+
 func (mw *Middleware) RequestID(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		requestID := r.Header.Get("X-Request-ID")
-		if requestID == "" {
+		if !validRequestID.MatchString(requestID) {
 			requestID = uuid.New().String()
 		}
 
@@ -153,7 +157,11 @@ func (mw *Middleware) JWT(next http.Handler) http.Handler {
 				return nil, fmt.Errorf("unexpected signing method: %v", token.Header["alg"])
 			}
 			return []byte(mw.app.Config.App_Secret), nil
-		})
+		},
+			jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
+			jwt.WithIssuer(config.JWTIssuer),
+			jwt.WithExpirationRequired(),
+		)
 
 		if err != nil {
 			status := http.StatusUnauthorized
@@ -191,52 +199,22 @@ func (mw *Middleware) JWT(next http.Handler) http.Handler {
 }
 
 // --- REDIS-BASED RATE LIMITER ---
-type RedisRateLimiter struct {
-	app   *config.Application
-	rate  int
-	burst int
-}
 
-func NewRedisRateLimiter(app *config.Application, rate, burst int) *RedisRateLimiter {
-	return &RedisRateLimiter{
-		app:   app,
-		rate:  rate,
-		burst: burst,
-	}
-}
+// AllowRedis counts one hit against key and reports whether it is within limit
+// for the current one-minute window. It fails open if Redis is unavailable.
+func AllowRedis(ctx context.Context, app *config.Application, key string, limit int) bool {
+	window := time.Now().Unix() / 60
+	redisKey := fmt.Sprintf("ratelimit:%s:%d", key, window)
 
-func (rl *RedisRateLimiter) Allow(ip string) bool {
-	ctx := context.Background()
-	key := fmt.Sprintf("rate_limit:%s", ip)
+	pipe := app.Redis.TxPipeline()
+	count := pipe.Incr(ctx, redisKey)
+	pipe.Expire(ctx, redisKey, 2*time.Minute)
 
-	// Use Redis with sliding window algorithm
-	now := time.Now().Unix()
-	windowStart := now - 60 // 1-minute window
-
-	pipe := rl.app.Redis.Pipeline()
-
-	// Remove old entries outside the window
-	pipe.ZRemRangeByScore(ctx, key, "0", strconv.FormatInt(windowStart, 10))
-
-	// Count current requests in window
-	countCmd := pipe.ZCard(ctx, key)
-
-	// Add current request
-	pipe.ZAdd(ctx, key, &redis.Z{Score: float64(now), Member: now})
-
-	// Set expiration
-	pipe.Expire(ctx, key, time.Minute*2)
-
-	_, err := pipe.Exec(ctx)
-	if err != nil {
-		// If Redis fails, allow the request (fail open)
-		rl.app.Logger.Warn().Err(err).Msg("Redis rate limiter failed, allowing request")
+	if _, err := pipe.Exec(ctx); err != nil {
+		app.Logger.Warn().Err(err).Msg("Redis rate limiter failed, allowing request")
 		return true
 	}
-
-	// Get the count
-	count := countCmd.Val()
-	return count <= int64(rl.rate)
+	return count.Val() <= int64(limit)
 }
 
 // --- FALLBACK IN-MEMORY RATE LIMITER ---
@@ -292,12 +270,9 @@ func (rl *MemoryRateLimiter) cleanupVisitors() {
 
 func (mw *Middleware) RateLimit(next http.Handler) http.Handler {
 	// Try Redis-based rate limiting first, fallback to memory-based
-	var redisLimiter *RedisRateLimiter
 	var memoryLimiter *MemoryRateLimiter
 
-	if mw.app.Redis != nil {
-		redisLimiter = NewRedisRateLimiter(mw.app, mw.app.Config.RateLimit, mw.app.Config.RateLimit*2)
-	} else {
+	if mw.app.Redis == nil {
 		memoryLimiter = NewMemoryRateLimiter(mw.app.Config.RateLimit, mw.app.Config.RateLimit*2)
 	}
 
@@ -306,8 +281,8 @@ func (mw *Middleware) RateLimit(next http.Handler) http.Handler {
 		ip := getClientIP(r)
 
 		var allowed bool
-		if redisLimiter != nil {
-			allowed = redisLimiter.Allow(ip)
+		if memoryLimiter == nil {
+			allowed = AllowRedis(r.Context(), mw.app, "ip:"+ip, mw.app.Config.RateLimit)
 		} else {
 			allowed = memoryLimiter.getLimiter(ip).Allow()
 		}
@@ -353,32 +328,24 @@ func Security(next http.Handler) http.Handler {
 }
 
 // --- TIMEOUT MIDDLEWARE ---
+
+// Timeout aborts slow requests with a 503. http.TimeoutHandler buffers the
+// response, so a late handler cannot write to it, and it re-raises handler
+// panics on the request goroutine, where Recovery can catch them.
 func (mw *Middleware) Timeout(timeout time.Duration) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
+		return http.TimeoutHandler(next, timeout, `{"success":false,"error":"Request timeout"}`)
+	}
+}
+
+// --- BODY SIZE LIMIT MIDDLEWARE ---
+
+// MaxBody rejects request bodies larger than limit bytes.
+func MaxBody(limit int64) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			ctx, cancel := context.WithTimeout(r.Context(), timeout)
-			defer cancel()
-
-			r = r.WithContext(ctx)
-
-			done := make(chan bool)
-			go func() {
-				next.ServeHTTP(w, r)
-				done <- true
-			}()
-
-			select {
-			case <-done:
-				return
-			case <-ctx.Done():
-				requestID := getRequestID(r.Context())
-				mw.app.Logger.Warn().
-					Str("request_id", requestID).
-					Dur("timeout", timeout).
-					Msg("Request timeout")
-				writeJSONError(w, http.StatusRequestTimeout, "Request timeout", requestID)
-				return
-			}
+			r.Body = http.MaxBytesReader(w, r.Body, limit)
+			next.ServeHTTP(w, r)
 		})
 	}
 }
@@ -392,27 +359,17 @@ func getRequestID(ctx context.Context) string {
 	return "unknown"
 }
 
+// getClientIP returns the client address. nginx overwrites X-Real-IP with the
+// connecting address. X-Forwarded-For is ignored because its first entry is
+// supplied by the client and would allow rate limits to be bypassed.
 func getClientIP(r *http.Request) string {
-	// Check X-Forwarded-For header
-	xff := r.Header.Get("X-Forwarded-For")
-	if xff != "" {
-		// Get the first IP (client IP)
-		ips := strings.Split(xff, ",")
-		return strings.TrimSpace(ips[0])
+	if ip := net.ParseIP(strings.TrimSpace(r.Header.Get("X-Real-IP"))); ip != nil {
+		return ip.String()
 	}
-
-	// Check X-Real-IP header
-	xri := r.Header.Get("X-Real-IP")
-	if xri != "" {
-		return strings.TrimSpace(xri)
+	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+		return host
 	}
-
-	// Fallback to RemoteAddr
-	ip := r.RemoteAddr
-	if colon := strings.LastIndex(ip, ":"); colon != -1 {
-		ip = ip[:colon]
-	}
-	return ip
+	return r.RemoteAddr
 }
 
 func writeJSONError(w http.ResponseWriter, status int, message, requestID string) {

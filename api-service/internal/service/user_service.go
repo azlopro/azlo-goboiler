@@ -13,6 +13,10 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
+// dummyHash is compared against when a user does not exist, so response time
+// does not reveal which usernames are registered.
+var dummyHash, _ = bcrypt.GenerateFromPassword([]byte("no-such-user"), bcrypt.DefaultCost)
+
 type UserService struct {
 	repo   core.UserRepository
 	config *config.Config
@@ -51,6 +55,7 @@ func (s *UserService) Register(ctx context.Context, req models.RegisterRequest) 
 func (s *UserService) Login(ctx context.Context, req models.LoginRequest) (*models.LoginResponse, error) {
 	user, err := s.repo.GetByEmailOrUsername(ctx, req.Username, req.Username)
 	if err != nil || user == nil {
+		_ = bcrypt.CompareHashAndPassword(dummyHash, []byte(req.Password))
 		return nil, errors.New("invalid credentials")
 	}
 
@@ -63,7 +68,7 @@ func (s *UserService) Login(ctx context.Context, req models.LoginRequest) (*mode
 	expirationTime := time.Now().Add(s.config.GetJWTExpiration())
 	claims := &jwt.RegisteredClaims{
 		Subject: user.ID, ExpiresAt: jwt.NewNumericDate(expirationTime),
-		IssuedAt: jwt.NewNumericDate(time.Now()), Issuer: "go-api-boilerplate",
+		IssuedAt: jwt.NewNumericDate(time.Now()), Issuer: config.JWTIssuer,
 	}
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
 	tokenString, err := token.SignedString([]byte(s.config.App_Secret))

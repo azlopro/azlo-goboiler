@@ -200,7 +200,7 @@ func main() {
 		Addr:         fmt.Sprintf(":%d", cfg.Port),
 		Handler:      router.Setup(app),
 		ReadTimeout:  15 * time.Second,
-		WriteTimeout: 15 * time.Second,
+		WriteTimeout: 35 * time.Second, // Must exceed the 30s request timeout
 		IdleTimeout:  60 * time.Second,
 		// Add additional security headers
 		ReadHeaderTimeout: 5 * time.Second,

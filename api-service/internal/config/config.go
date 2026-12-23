@@ -48,6 +48,12 @@ type Config struct {
 	DefaultUserPassword  string   `mapstructure:"DEFAULT_USER_PASSWORD"`
 }
 
+// JWTIssuer is set on issued tokens and required when verifying them.
+const JWTIssuer = "go-api-boilerplate"
+
+// exampleSecretPrefix identifies the public APP_SECRET from .env.example.
+const exampleSecretPrefix = "your-super-secret"
+
 type ContextKey string
 
 const (
@@ -194,6 +200,8 @@ func (c *Config) Validate() error {
 		errors = append(errors, "APP_SECRET is required")
 	} else if len(c.App_Secret) < 32 {
 		errors = append(errors, "APP_SECRET must be at least 32 characters long")
+	} else if !c.IsDevelopment() && strings.HasPrefix(c.App_Secret, exampleSecretPrefix) {
+		errors = append(errors, "APP_SECRET must not be the value from .env.example")
 	}
 
 	if c.DbUser == "" {

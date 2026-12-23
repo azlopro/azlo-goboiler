@@ -21,6 +21,7 @@ func init() {
 
 	// Register custom validators
 	validate.RegisterValidation("password", validatePassword)
+	validate.RegisterValidation("bcryptlen", validateBcryptLen)
 	validate.RegisterValidation("alphanum", validateAlphaNum)
 
 	// Initialize our HTML sanitizer policy
@@ -57,6 +58,8 @@ func getErrorMessage(fe validator.FieldError) string {
 		return fmt.Sprintf("%s must be at least %s characters long", field, fe.Param())
 	case "max":
 		return fmt.Sprintf("%s must not exceed %s characters", field, fe.Param())
+	case "bcryptlen":
+		return fmt.Sprintf("%s must not exceed %d bytes", field, maxBcryptBytes)
 	case "alphanum":
 		return fmt.Sprintf("%s must contain only letters and numbers", field)
 	case "password":
@@ -95,6 +98,13 @@ func validatePassword(fl validator.FieldLevel) bool {
 	}
 
 	return hasUpper && hasLower && hasNumber && hasSpecial
+}
+
+// maxBcryptBytes is the longest password bcrypt accepts, counted in bytes.
+const maxBcryptBytes = 72
+
+func validateBcryptLen(fl validator.FieldLevel) bool {
+	return len(fl.Field().String()) <= maxBcryptBytes
 }
 
 // validateAlphaNum checks if string contains only letters and numbers

@@ -63,7 +63,7 @@ services:
     image: postgres:18-alpine
     container_name: go-api-db
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     # Load user/password for the DB container itself
     env_file:
       - .env
@@ -72,7 +72,7 @@ services:
       - POSTGRES_PASSWORD=${DB_PASSWORD}
       - POSTGRES_DB=${DB_NAME}
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - postgres_data:/var/lib/postgresql
       - ./certs:/etc/ssl/certs:ro
     networks:
       - db-net
@@ -84,10 +84,10 @@ services:
 
   # Redis Cache
   redis:
-    image: redis:8.0.2-alpine
+    image: redis:8.0.6-alpine
     container_name: go-api-redis
     ports:
-      - "${REDIS_PORT:-6379}:6379"
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
     command: redis-server --requirepass ${REDIS_PASSWORD}
     volumes:
       - redis_data:/data
@@ -109,7 +109,7 @@ services:
     container_name: go-api-grafana
     user: "472"
     ports:
-      - "${GRAFANA_PORT:-3000}:3000"
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
     env_file:
       - .env
     environment:
@@ -134,7 +134,7 @@ services:
     container_name: go-api-prometheus
     user: "nobody"
     ports:
-      - "${PROMETHEUS_PORT:-9090}:9090"
+      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
     volumes:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
       - prometheus_data:/prometheus
@@ -162,7 +162,7 @@ services:
     image: grafana/loki:latest
     container_name: go-api-loki
     ports:
-      - "3100:3100"
+      - "127.0.0.1:3100:3100"
     volumes:
       - ./loki/loki-config.yml:/etc/loki/config.yml:ro
       - loki_data:/loki
@@ -179,9 +179,9 @@ services:
     # No "user: root" needed! Use the secure user defined in Dockerfile.
     command: ["-config.file=/etc/tempo/tempo-config.yml"]
     ports:
-      - "3200:3200"
-      - "4317:4317"
-      - "4318:4318"
+      - "127.0.0.1:3200:3200"
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:4318:4318"
     volumes:
       - ./tempo/tempo-config.yml:/etc/tempo/tempo-config.yml:ro
       - tempo_data:/data

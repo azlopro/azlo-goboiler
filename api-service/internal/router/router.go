@@ -43,6 +43,7 @@ func Setup(app *config.Application) http.Handler {
 	router.Use(middleware.Security)          // Fourth: Security headers
 	router.Use(mw.Timeout(30 * time.Second)) // Fifth: Request timeout
 	router.Use(mw.RateLimit)                 // Sixth: Rate limiting
+	router.Use(middleware.MaxBody(1 << 20))  // Seventh: 1 MiB request body limit
 
 	// CORS configuration
 	c := cors.New(cors.Options{
@@ -81,8 +82,11 @@ func Setup(app *config.Application) http.Handler {
 	// Example protected route
 	api.HandleFunc("/protected", h.Protected).Methods("GET")
 
-	// Database statistics route (admin only in production)
-	api.HandleFunc("/admin/db-stats", h.GetDatabaseStats).Methods("GET")
+	// Database statistics route. There is no admin role yet, so any logged-in
+	// user could read it: keep it out of production.
+	if app.Config.IsDevelopment() {
+		api.HandleFunc("/admin/db-stats", h.GetDatabaseStats).Methods("GET")
+	}
 
 	return promhttp.InstrumentHandlerDuration(
 		prometheus.NewHistogramVec(

@@ -1,10 +1,12 @@
 package handlers
 
 import (
+	"azlo-goboiler/internal/middleware"
 	"azlo-goboiler/internal/models"
 	"azlo-goboiler/internal/validation"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"time"
 )
 
@@ -70,6 +72,9 @@ func (h *Handlers) Register(w http.ResponseWriter, r *http.Request) {
 	writeSuccess(w, h.app, resp, "User registered successfully")
 }
 
+// loginAttemptsPerMinute limits password guessing against a single account.
+const loginAttemptsPerMinute = 10
+
 // Auth handles user authentication via the Service layer
 func (h *Handlers) Auth(w http.ResponseWriter, r *http.Request) {
 	requestID := getRequestID(r.Context())
@@ -91,6 +96,12 @@ func (h *Handlers) Auth(w http.ResponseWriter, r *http.Request) {
 			Err(err).
 			Msg("Login validation failed")
 		writeError(w, h.app, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	if h.app.Redis != nil && !middleware.AllowRedis(r.Context(), h.app,
+		"login:"+strings.ToLower(req.Username), loginAttemptsPerMinute) {
+		writeError(w, h.app, http.StatusTooManyRequests, "Too many login attempts, try again in a minute")
 		return
 	}
 

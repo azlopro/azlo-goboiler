@@ -29,8 +29,9 @@ func InitTracerProvider(endpoint string) (*trace.TracerProvider, error) {
 	// "go-api" will show up in Grafana
 	res, err := resource.Merge(
 		resource.Default(),
-		resource.NewWithAttributes(
-			semconv.SchemaURL,
+		// Schemaless, so an SDK upgrade with a newer schema cannot conflict here
+		// and stop the API from starting.
+		resource.NewSchemaless(
 			semconv.ServiceName("go-api"),
 			semconv.ServiceVersion("1.0.1"),
 		),

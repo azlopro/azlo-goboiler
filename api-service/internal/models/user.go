@@ -33,7 +33,7 @@ type LoginRequest struct {
 type RegisterRequest struct {
 	Username string `json:"username" validate:"required,min=3,max=50,alphanum"`
 	Email    string `json:"email" validate:"required,email,max=100"`
-	Password string `json:"password" validate:"required,min=8,max=128,password"`
+	Password string `json:"password" validate:"required,min=8,bcryptlen,password"`
 }
 
 // UpdateUserRequest represents a user update request
@@ -45,7 +45,7 @@ type UpdateUserRequest struct {
 // ChangePasswordRequest represents a password change request
 type ChangePasswordRequest struct {
 	CurrentPassword string `json:"current_password" validate:"required"`
-	NewPassword     string `json:"new_password" validate:"required,min=8,max=128,password"`
+	NewPassword     string `json:"new_password" validate:"required,min=8,bcryptlen,password"`
 }
 
 // RegisterResponse is what the service returns on success
