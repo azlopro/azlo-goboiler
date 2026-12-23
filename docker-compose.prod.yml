@@ -134,12 +134,7 @@ services:
     environment:
       - APP_ENV=production
       - DB_SSL_MODE=${DB_SSL_MODE}
-      - SMTP_HOST=${SMTP_HOST}
-      - SMTP_PORT=587
-      - ALERT_SMTP_USER=admin@example.com
-      - SMTP_FROM=no-reply@example.com
     secrets:
-      - smtp_password        
       - app_secret
       - database_url
       - db_host
@@ -299,8 +294,6 @@ secrets:
   postgres_user:
     external: true
   postgres_password:
-    external: true
-  smtp_password:
     external: true
   grafana_smtp_user:
     external: true
