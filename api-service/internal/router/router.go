@@ -56,9 +56,12 @@ func Setup(app *config.Application) http.Handler {
 	})
 	router.Use(c.Handler)
 
-	router.PathPrefix("/swagger/").Handler(httpSwagger.Handler(
-		httpSwagger.URL("/swagger/doc.json"),
-	))
+	// API docs describe every route, so they are only served in development
+	if app.Config.IsDevelopment() {
+		router.PathPrefix("/swagger/").Handler(httpSwagger.Handler(
+			httpSwagger.URL("/swagger/doc.json"),
+		))
+	}
 	// Health and monitoring routes (no authentication required)
 	router.HandleFunc("/health", h.Health).Methods("GET")
 	router.HandleFunc("/health/detailed", h.HealthDetailed).Methods("GET")

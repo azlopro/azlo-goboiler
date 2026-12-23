@@ -3,7 +3,11 @@ package core
 import (
 	"azlo-goboiler/internal/models"
 	"context"
+	"errors"
 )
+
+// ErrUserExists means the username or email is already taken.
+var ErrUserExists = errors.New("user with this email or username already exists")
 
 // UserRepository defines direct database operations.
 type UserRepository interface {

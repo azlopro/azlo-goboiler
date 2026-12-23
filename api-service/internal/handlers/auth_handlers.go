@@ -1,10 +1,12 @@
 package handlers
 
 import (
+	"azlo-goboiler/internal/core"
 	"azlo-goboiler/internal/middleware"
 	"azlo-goboiler/internal/models"
 	"azlo-goboiler/internal/validation"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -48,9 +50,7 @@ func (h *Handlers) Register(w http.ResponseWriter, r *http.Request) {
 	// Call Service Layer
 	resp, err := h.service.Register(r.Context(), req)
 	if err != nil {
-		// Check for specific error messages to return correct status codes
-		// In a more advanced setup, you would use custom error types here
-		if err.Error() == "user with this email or username already exists" {
+		if errors.Is(err, core.ErrUserExists) {
 			writeError(w, h.app, http.StatusConflict, err.Error())
 			return
 		}
@@ -145,8 +145,13 @@ func setSessionCookie(w http.ResponseWriter, session *models.LoginResponse) {
 	})
 }
 
-// Logout handles user logout by clearing the auth cookie
+// Logout clears the auth cookie and revokes its token, so copies stop working too
 func (h *Handlers) Logout(w http.ResponseWriter, r *http.Request) {
+	var revokeErr error
+	if cookie, err := r.Cookie("jwt_token"); err == nil {
+		revokeErr = middleware.RevokeToken(r.Context(), h.app, cookie.Value)
+	}
+
 	// Set the cookie to expire in the past
 	http.SetCookie(w, &http.Cookie{
 		Name:     "jwt_token",
@@ -157,6 +162,12 @@ func (h *Handlers) Logout(w http.ResponseWriter, r *http.Request) {
 		Path:     "/",
 		SameSite: http.SameSiteLaxMode,
 	})
+
+	if revokeErr != nil {
+		h.app.Logger.Error().Err(revokeErr).Msg("Failed to revoke token on logout")
+		writeError(w, h.app, http.StatusServiceUnavailable, "Logged out in this browser only, try again")
+		return
+	}
 
 	writeSuccess(w, h.app, nil, "Logout successful")
 }

@@ -129,18 +129,16 @@ git clone https://github.com/your-username/azlo-go-template.git
 cd azlo-go-template
 
 # 2. Configure environment
-cp .env.example .env
+cp .env.example .env   # then set APP_SECRET, e.g. to: openssl rand -hex 32
 
-# 3. Initialize Docker secrets
-chmod +x migrate.sh
-./migrate.sh
-
-# 4. Generate SSL certificates
-chmod +x scripts/generate-certs.sh
+# 3. Generate SSL certificates
 ./scripts/generate-certs.sh
 
-# 5. Start the stack
-docker-compose up -d --build
+# 4. Start the stack
+docker compose up -d --build
+
+# Run all tests against a temporary database
+make test
 ```
 
 ### Access Your Application
@@ -154,7 +152,7 @@ docker-compose up -d --build
 
 **Default User Credentials** (Development):
 - Username: `admin`
-- Password: `admin123!`
+- Password: printed once in the API log on first start (`docker compose logs api`), or set `DEFAULT_USER_PASSWORD` in `.env` first
 
 > ⚠️ **Security Note**: Change the `APP_SECRET`, `POSTGRES_PASSWORD`, and `REDIS_PASSWORD` in your `.env` file for production deployments.
 
@@ -189,10 +187,9 @@ azlo-go-template/
 ├── otel-collector/           # OpenTelemetry collector
 ├── certs/                    # SSL certificates (generated)
 ├── secrets/                  # Docker secrets (generated)
-├── scripts/                  # Utility scripts
 ├── docker-compose.yml        # Development stack
 ├── docker-compose.prod.yml   # Production stack
-└── migrate.sh                # Secret generation script
+└── scripts/                  # Certificates, tests and production deploy
 ```
 
 ### System Architecture
@@ -287,12 +284,16 @@ A production-ready `docker-compose.prod.yml` is included with:
 - ✅ Service replication and high availability
 
 ```bash
-# Update image references in docker-compose.prod.yml
-docker-compose -f docker-compose.prod.yml build
+# On the server, once:
+docker swarm init
 
-# Deploy to Docker Swarm
-docker stack deploy -c docker-compose.prod.yml myapp
+# Put the certificate for your domain in certs/cert.pem and certs/key.pem, then:
+sudo ./scripts/deploy-prod.sh
 ```
+
+The script checks the certificate, creates any missing secrets, builds the images
+and deploys the stack. Images are built on the server, so this fits a single node;
+with more nodes, push the images to a registry first.
 
 ### CI/CD Pipeline
 

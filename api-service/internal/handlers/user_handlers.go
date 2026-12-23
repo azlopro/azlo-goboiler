@@ -2,9 +2,12 @@ package handlers
 
 import (
 	"azlo-goboiler/internal/config"
+	"azlo-goboiler/internal/core"
+	"azlo-goboiler/internal/middleware"
 	"azlo-goboiler/internal/models"
 	"azlo-goboiler/internal/validation"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
 	"time"
@@ -121,6 +124,10 @@ func (h *Handlers) UpdateProfile(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := h.service.UpdateProfile(r.Context(), userID, req); err != nil {
+		if errors.Is(err, core.ErrUserExists) {
+			writeError(w, h.app, http.StatusConflict, err.Error())
+			return
+		}
 		h.app.Logger.Error().Err(err).Msg("Failed to update profile")
 		writeError(w, h.app, http.StatusInternalServerError, "Failed to update profile")
 		return
@@ -151,6 +158,12 @@ func (h *Handlers) ChangePassword(w http.ResponseWriter, r *http.Request) {
 
 	if err := validation.ValidateStruct(&req); err != nil {
 		writeError(w, h.app, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	// Same limit as login, so a stolen session cannot be used to guess the password
+	if !middleware.AllowRedis(r.Context(), h.app, "password:"+userID, loginAttemptsPerMinute) {
+		writeError(w, h.app, http.StatusTooManyRequests, "Too many attempts, try again in a minute")
 		return
 	}
 

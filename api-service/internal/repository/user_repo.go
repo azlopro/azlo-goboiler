@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -46,6 +47,15 @@ func (dbu *dbUser) toDomain() *models.User {
 	}
 }
 
+// mapUniqueViolation turns a duplicate username or email into ErrUserExists.
+func mapUniqueViolation(err error) error {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+		return core.ErrUserExists
+	}
+	return err
+}
+
 // --- Auth & Basic ---
 
 func (r *PostgresUserRepository) Create(ctx context.Context, user *models.User) error {
@@ -54,7 +64,7 @@ func (r *PostgresUserRepository) Create(ctx context.Context, user *models.User) 
 		VALUES ($1, $2, $3, $4, $5, $6, $7)`
 	_, err := r.db.Exec(ctx, query,
 		user.ID, user.Username, user.Email, user.PasswordHash, user.CreatedAt, user.UpdatedAt, user.IsActive)
-	return err
+	return mapUniqueViolation(err)
 }
 
 func (r *PostgresUserRepository) GetByID(ctx context.Context, id string) (*models.User, error) {
@@ -99,7 +109,7 @@ func (r *PostgresUserRepository) Update(ctx context.Context, user *models.User) 
 		SET username = $1, email = $2, updated_at = $3
 		WHERE id = $4 AND is_active = true`
 	_, err := r.db.Exec(ctx, query, user.Username, user.Email, time.Now(), user.ID)
-	return err
+	return mapUniqueViolation(err)
 }
 
 func (r *PostgresUserRepository) UpdatePassword(ctx context.Context, userID, hash string) (int, error) {

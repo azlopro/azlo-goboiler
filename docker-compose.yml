@@ -29,7 +29,7 @@ services:
   api:
     build:
       context: ./api-service
-      dockerfile: Dockerfile
+      dockerfile: dockerfile
     container_name: go-api
     # 1. MOUNT THE .ENV FILE (Critical for Viper to find keys)
     volumes:

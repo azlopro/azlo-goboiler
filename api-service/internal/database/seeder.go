@@ -3,6 +3,7 @@ package database
 
 import (
 	"context"
+	"crypto/rand"
 	"time"
 
 	"azlo-goboiler/internal/config"
@@ -34,8 +35,14 @@ func SeedDefaultUser(app *config.Application) {
 		return
 	}
 
+	password := app.Config.DefaultUserPassword
+	generated := password == ""
+	if generated {
+		password = rand.Text()
+	}
+
 	// Hash the default password
-	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(app.Config.DefaultUserPassword), bcrypt.DefaultCost)
+	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
 		app.Logger.Error().Err(err).Msg("Failed to hash default user password")
 		return
@@ -56,4 +63,7 @@ func SeedDefaultUser(app *config.Application) {
 	}
 
 	app.Logger.Info().Str("username", app.Config.DefaultUserUsername).Msg("Default user created successfully")
+	if generated {
+		app.Logger.Warn().Str("password", password).Msg("Generated a password for the default development user, shown only once")
+	}
 }

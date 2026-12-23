@@ -33,7 +33,7 @@ func (s *UserService) Register(ctx context.Context, req models.RegisterRequest) 
 		return nil, err
 	}
 	if existing != nil {
-		return nil, errors.New("user with this email or username already exists")
+		return nil, core.ErrUserExists
 	}
 
 	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
@@ -73,7 +73,7 @@ func (s *UserService) issueSession(user *models.User) (*models.LoginResponse, er
 	expirationTime := time.Now().Add(s.config.GetJWTExpiration())
 	claims := &models.SessionClaims{
 		RegisteredClaims: jwt.RegisteredClaims{
-			Subject: user.ID, ExpiresAt: jwt.NewNumericDate(expirationTime),
+			ID: uuid.NewString(), Subject: user.ID, ExpiresAt: jwt.NewNumericDate(expirationTime),
 			IssuedAt: jwt.NewNumericDate(time.Now()), Issuer: config.JWTIssuer,
 		},
 		SessionVersion: user.SessionVersion,

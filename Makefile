@@ -1,8 +1,8 @@
 # --- Configuration ---
-include .env
+-include .env
 export
 
-.PHONY: setup up down clean
+.PHONY: setup up down clean test
 
 setup:
 	@echo "🔧 Provisioning unprivileged filesystem context..."
@@ -29,3 +29,6 @@ down:
 clean:
 	@echo "🧹 Wiping state and generated artifacts..."
 	docker-compose down -v --remove-orphans
+
+test:
+	@./scripts/test.sh

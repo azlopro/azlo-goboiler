@@ -85,7 +85,7 @@ func Load() (config Config, err error) {
 		viper.SetDefault("REQUEST_TIMEOUT_SECONDS", 60)
 		viper.SetDefault("JWT_EXPIRATION_HOURS", 168)
 		viper.SetDefault("DEFAULT_USER_USERNAME", "admin")
-		viper.SetDefault("DEFAULT_USER_PASSWORD", "admin123!")
+		viper.SetDefault("DEFAULT_USER_PASSWORD", "") // Empty: generated and logged when seeding
 	}
 
 	// Universal Defaults

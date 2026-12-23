@@ -37,7 +37,8 @@ type UserPreferences struct {
 
 // LoginRequest represents a login request
 type LoginRequest struct {
-	Username string `json:"username" validate:"required,min=3,max=50"`
+	// Username or email, so it allows the longest email
+	Username string `json:"username" validate:"required,min=3,max=100"`
 	Password string `json:"password" validate:"required,min=8,max=128"`
 }
 

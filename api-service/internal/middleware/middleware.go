@@ -3,6 +3,7 @@ package middleware
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
 	"net"
@@ -141,6 +142,38 @@ func (mw *Middleware) Recovery(next http.Handler) http.Handler {
 	})
 }
 
+// --- TOKENS ---
+
+// ParseToken verifies a login token's signature, algorithm, issuer and expiry.
+// The claims are returned even on error, for logging only.
+func ParseToken(app *config.Application, token string) (*models.SessionClaims, error) {
+	claims := &models.SessionClaims{}
+	_, err := jwt.ParseWithClaims(token, claims,
+		func(*jwt.Token) (any, error) { return []byte(app.Config.App_Secret), nil },
+		jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
+		jwt.WithIssuer(config.JWTIssuer),
+		jwt.WithExpirationRequired(),
+	)
+	return claims, err
+}
+
+// revokedKey stores a hash, so Redis never holds a usable token.
+func revokedKey(token string) string {
+	return fmt.Sprintf("revoked:%x", sha256.Sum256([]byte(token)))
+}
+
+// RevokeToken blocks a token until it would have expired. Invalid tokens are
+// ignored, as they are already useless.
+func RevokeToken(ctx context.Context, app *config.Application, token string) error {
+	claims, err := ParseToken(app, token)
+	if err != nil {
+		return nil
+	}
+	// The extra second keeps the entry until the token has really expired
+	ttl := time.Until(claims.ExpiresAt.Time) + time.Second
+	return app.Redis.Set(ctx, revokedKey(token), 1, ttl).Err()
+}
+
 // --- ENHANCED JWT MIDDLEWARE ---
 func (mw *Middleware) JWT(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -157,19 +190,8 @@ func (mw *Middleware) JWT(next http.Handler) http.Handler {
 		}
 
 		tokenString := cookie.Value
-		claims := &models.SessionClaims{}
 
-		token, err := jwt.ParseWithClaims(tokenString, claims, func(token *jwt.Token) (interface{}, error) {
-			if _, ok := token.Method.(*jwt.SigningMethodHMAC); !ok {
-				return nil, fmt.Errorf("unexpected signing method: %v", token.Header["alg"])
-			}
-			return []byte(mw.app.Config.App_Secret), nil
-		},
-			jwt.WithValidMethods([]string{jwt.SigningMethodHS256.Alg()}),
-			jwt.WithIssuer(config.JWTIssuer),
-			jwt.WithExpirationRequired(),
-		)
-
+		claims, err := ParseToken(mw.app, tokenString)
 		if err != nil {
 			status := http.StatusUnauthorized
 			msg := "Invalid token"
@@ -191,16 +213,13 @@ func (mw *Middleware) JWT(next http.Handler) http.Handler {
 			return
 		}
 
-		if !token.Valid {
-			mw.app.Logger.Warn().
-				Str("request_id", requestID).
-				Msg("Invalid token used")
-			writeJSONError(w, http.StatusUnauthorized, "Invalid token", requestID)
-			return
-		}
-
 		// The signature is good, but the session may have been revoked
 		valid, err := mw.sessions.SessionValid(r.Context(), claims.Subject, claims.SessionVersion)
+		if err == nil && valid {
+			var revoked int64
+			revoked, err = mw.app.Redis.Exists(r.Context(), revokedKey(tokenString)).Result()
+			valid = revoked == 0
+		}
 		if err != nil {
 			mw.app.Logger.Error().Str("request_id", requestID).Err(err).Msg("Session check failed")
 			writeJSONError(w, http.StatusServiceUnavailable, "Service temporarily unavailable", requestID)
@@ -325,6 +344,7 @@ func Security(next http.Handler) http.Handler {
 		// Standard Security Headers (Apply to everything)
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "DENY")
+		w.Header().Set("Cache-Control", "no-store") // Responses can hold personal data
 		w.Header().Set("X-XSS-Protection", "1; mode=block")
 		w.Header().Set("Strict-Transport-Security", "max-age=63072000; includeSubDomains; preload")
 		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
