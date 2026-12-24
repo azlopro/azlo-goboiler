@@ -68,6 +68,7 @@ services:
     environment:
       - GF_SECURITY_ADMIN_USER=${GRAFANA_ADMIN_USER:?set GRAFANA_ADMIN_USER}
       - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:?set GRAFANA_ADMIN_PASSWORD}
+      - GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH=/etc/grafana/dashboards/overview.json
       - GF_SMTP_ENABLED=true
       - GF_SMTP_HOST=smtp.gmail.com:587
       - GF_SMTP_USER__FILE=/run/secrets/grafana_smtp_user
@@ -142,6 +143,7 @@ services:
     environment:
       - APP_ENV=production
       - DB_SSL_MODE=${DB_SSL_MODE:-require}
+      - ALLOW_REGISTRATION=${ALLOW_REGISTRATION:-true} # Starting value; Settings > Sign-up decides after that
     secrets:
       - app_secret
       - database_url
