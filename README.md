@@ -16,7 +16,7 @@
 
 ---
 
-### Free Resource by [Azlo.pro](https://www.azlo.pro/en/)
+### Free Resource by [ithjaelpnu.dk](https://ithjaelpnu.dk/)
 
 *I help businesses build custom automation workflows and high-performance backends. This template is provided free to the community to help you ship your MVP faster.*
 
@@ -485,16 +485,15 @@ They cover, among other things:
 
 This template is a great starting point, but every business has unique needs. If you need help scaling this, automating complex workflows, or building a custom MVP, I can help.
 
-### Services at [Azlo.pro](https://www.azlo.pro/en/)
+### Services at [ithjaelpnu.dk](https://ithjaelpnu.dk/erhverv/)
 
-- 🤖 **Custom Automation** - Streamline operations and reduce manual data entry
-- ⚡ **Backend Development** - High-performance APIs in Go & Rust
-- 🚀 **Rapid MVPs** - Move from idea to product validation fast
-- ☁️ **Cloud Architecture** - Scalable, resilient infrastructure design
+- 🤖 **Automation** - Less manual work and typing the same thing twice
+- 🧠 **AI** - Put to use where it helps in daily work
+- 🛠️ **Project Work** - From idea to a working solution
 
 <div align="center">
 
-**[Contact Me](https://www.azlo.pro/en/#contact)** • **[View Portfolio](https://www.azlo.pro/en/#blueprints)**
+**[Read more and get in touch](https://ithjaelpnu.dk/erhverv/)** (in Danish)
 
 </div>
 
@@ -522,7 +521,7 @@ See the [LICENSE](LICENSE) file for more details.
 
 ### ⭐ Star this repo if you find it helpful!
 
-**Built with ❤️ by [Azlo.pro](https://www.azlo.pro/en/)**
+**Built with ❤️ by [ithjaelpnu.dk](https://ithjaelpnu.dk/)**
 
 *Helping businesses ship faster with production-ready code*
 
