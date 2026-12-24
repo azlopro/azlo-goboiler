@@ -92,7 +92,7 @@ func Load() (config Config, err error) {
 
 	// Universal Defaults
 	viper.SetDefault("ALLOW_REGISTRATION", true)
-	viper.SetDefault("CORS_ALLOWED_ORIGINS", []string{"https://localhost", "https://localhost:443"})
+	viper.SetDefault("CORS_ALLOWED_ORIGINS", []string{"https://localhost", "https://localhost:8443"})
 	viper.SetDefault("DB_HOST", "localhost")
 	viper.SetDefault("DB_PORT", 5432)
 	viper.SetDefault("DB_SSL_MODE", "disable")
@@ -106,7 +106,7 @@ func Load() (config Config, err error) {
 		// We try loading from current and parent directory
 		_ = loadEnvFile(".env")
 	} else {
-		// --- PRODUCTION: Load from Docker Secrets ---
+		// --- PRODUCTION: Load from container secrets ---
 		loadSecret("APP_SECRET", "app_secret")
 		loadSecret("DATABASE_URL", "database_url")
 		loadSecret("DB_HOST", "db_host")

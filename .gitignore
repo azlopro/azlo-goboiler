@@ -45,7 +45,7 @@ vendor/
 # Go workspace file
 go.work
 
-# --- Docker & Local Data ---
+# --- Local Data ---
 # Ignore local volume mounts if they are created in the project root
 postgres_data/
 redis_data/

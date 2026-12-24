@@ -9,7 +9,7 @@
 [![Go Version](https://img.shields.io/badge/Go-1.24+-00ADD8?style=for-the-badge&logo=go)](https://go.dev/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-316192?style=for-the-badge&logo=postgresql)](https://www.postgresql.org/)
 [![Redis](https://img.shields.io/badge/Redis-8-DC382D?style=for-the-badge&logo=redis)](https://redis.io/)
-[![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?style=for-the-badge&logo=docker)](https://www.docker.com/)
+[![Podman](https://img.shields.io/badge/Podman-Rootless-892CA0?style=for-the-badge&logo=podman)](https://podman.io/)
 [![License](https://img.shields.io/badge/License-MIT-green?style=for-the-badge)](LICENSE)
 
 [Features](#-features) • [Quick Start](#-quick-start) • [Architecture](#-architecture) • [Documentation](#-documentation) • [Deploy](#-deployment)
@@ -31,7 +31,7 @@
 - **Redis-Backed Rate Limiting** - Protect against abuse with distributed rate limiting
 - **Strict Security Headers** - CSP, HSTS, X-Frame-Options, and more
 - **SSL/TLS Everywhere** - End-to-end encryption for all communications
-- **Docker Secrets** - No plain-text credentials in containers
+- **Container Secrets** - No plain-text credentials in containers
 - **Roles and Locations** - Admins see only their own locations, checked in the database on every request
 
 ### 👁️ **Full Observability Stack**
@@ -42,7 +42,7 @@ Pre-configured **LGTM Stack** (Loki, Grafana, Tempo, Prometheus):
 - 📈 **Dashboards** - Beautiful, pre-built Grafana dashboards
 
 ### 🐳 **Production Ready**
-- **Multi-Stage Docker Builds** - Optimized images using Distroless
+- **Multi-Stage Builds** - Optimized images using Distroless
 - **Non-Root Containers** - Security-hardened runtime environment
 - **Health Checks** - Automated container health monitoring
 - **Graceful Shutdown** - Clean service termination and resource cleanup
@@ -118,7 +118,7 @@ Tempo
 
 Ensure you have the following installed:
 
-- **Docker** & **Docker Compose** (v2.0+)
+- **Podman** 5 or newer, and **podman-compose**
 - **Make** (optional, but recommended)
 - **OpenSSL** (usually pre-installed on Linux/Mac/Git Bash)
 
@@ -136,7 +136,7 @@ cp .env.example .env   # then set APP_SECRET, e.g. to: openssl rand -hex 32
 ./scripts/generate-certs.sh
 
 # 4. Start the stack
-docker compose up -d --build
+podman-compose up -d --build
 
 # Run all tests against a temporary database
 make test
@@ -146,14 +146,14 @@ make test
 
 | Service | URL | Credentials |
 |---------|-----|-------------|
-| 🌐 **Web App** | `https://localhost` | See below |
+| 🌐 **Web App** | `https://localhost:8443` | See below |
 | 📊 **Grafana** | `http://localhost:3000` | admin / adminadmin |
 | 📈 **Prometheus** | `http://localhost:9090` | - |
-| 💚 **API Health** | `https://localhost/health` (development only) | - |
+| 💚 **API Health** | `https://localhost:8443/health` (development only) | - |
 
 **Default User Credentials** (Development):
 - Username: `admin`
-- Password: printed once in the API log on first start (`docker compose logs api`), or set `DEFAULT_USER_PASSWORD` in `.env` first
+- Password: printed once in the API log on first start (`podman-compose logs api`), or set `DEFAULT_USER_PASSWORD` in `.env` first
 
 > ⚠️ **Security Note**: Change the `APP_SECRET`, `POSTGRES_PASSWORD`, and `REDIS_PASSWORD` in your `.env` file for production deployments.
 
@@ -178,7 +178,7 @@ azlo-go-template/
 │   │   ├── router/          # Route definitions
 │   │   ├── telemetry/       # OpenTelemetry setup
 │   │   └── validation/      # Input validation
-│   └── Dockerfile           # Multi-stage build definition
+│   └── Containerfile        # Multi-stage build definition
 ├── www/                      # Static frontend (HTML, JS, CSS)
 ├── nginx/                    # Reverse proxy configuration
 ├── grafana/                  # Dashboards and provisioning
@@ -187,9 +187,9 @@ azlo-go-template/
 ├── tempo/                    # Distributed tracing config
 ├── otel-collector/           # OpenTelemetry collector
 ├── certs/                    # SSL certificates (generated)
-├── secrets/                  # Docker secrets (generated)
-├── docker-compose.yml        # Development stack
-├── docker-compose.prod.yml   # Production stack
+├── alloy/                    # Log collection config
+├── compose.yml               # Development stack
+├── quadlet/                  # Production stack, as systemd services
 └── scripts/                  # Certificates, tests and production deploy
 ```
 
@@ -248,10 +248,10 @@ Register an account on the site, then make it superadmin from the command line:
 
 ```bash
 # Development
-docker compose exec api /app/main make-superadmin <username>
+podman-compose exec api /app/main make-superadmin <username>
 
 # Production, on the server
-sudo docker exec $(sudo docker ps -qf name=azlo_api | head -1) /app/main make-superadmin <username>
+podman exec azlo-api-1 /app/main make-superadmin <username>
 ```
 
 In development, the default `admin` user of a new database is already a superadmin.
@@ -293,7 +293,7 @@ Design rules for the frontend are in `.claude/skills/frontend/SKILL.md`. Claude 
 
 ```bash
 # Rebuild just the API service after code changes
-docker-compose up -d --build api
+podman-compose up -d --build api
 ```
 
 ### Database Migrations
@@ -331,33 +331,38 @@ PROMETHEUS_PORT=9090
 
 ### Production Build
 
-A production-ready `docker-compose.prod.yml` is included with:
+In production, each container is a systemd service, described in `quadlet/`:
 
-- ✅ Stricter resource limits
-- ✅ Removed exposed internal ports (Redis/Postgres)
-- ✅ External secrets management for Swarm/Orchestrator
-- ✅ Service replication and high availability
+- ✅ Runs as a normal Linux user. Nothing runs as root, and no container can control Podman
+- ✅ systemd starts everything at boot and restarts what stops
+- ✅ The API runs twice, and a deploy restarts one at a time, so the site stays up
+- ✅ Passwords and the certificate's key are Podman secrets, not files in the containers
+- ✅ Only ports 80 and 443 are open. Of the other containers, only Grafana can reach the internet, for alert emails
+
+The server needs a Linux with systemd and Podman 5 or newer.
 
 ```bash
-# On the server, once:
-docker swarm init
-
 # Put the certificate for your domain in certs/cert.pem and certs/key.pem, then:
-sudo ./scripts/deploy-prod.sh
+./scripts/deploy-prod.sh
 ```
 
-The script checks the certificate, creates any missing secrets, builds the images
-and deploys the stack. Images are built on the server, so this fits a single node;
-with more nodes, push the images to a registry first.
+The first time, the script stops and shows the few commands that need `sudo`. After
+that it creates the secrets, builds the images on the server and starts everything.
+Run it again after each change and each time the certificate is renewed.
+
+```bash
+systemctl --user list-units 'azlo-*'             # What is running
+journalctl --user -u azlo-api@1 -f               # Follow a log
+systemctl --user restart azlo-grafana            # Restart one service
+podman volume export azlo_postgres_data          # Stop azlo-db first for a safe copy
+```
+
+All of it runs on one server. For several customers, use a server or virtual machine each.
 
 ### CI/CD Pipeline
 
-GitHub Actions workflow included (`.github/workflows/ci-cd.yml`):
-
-- 🔄 **Automated Builds** - Triggers on push to `main` or `development`
-- 📦 **Multi-Service Build** - API, Scraper, and Nginx images
-- 🚀 **Container Registry** - Pushes to GitHub Container Registry
-- 📝 **Automatic Updates** - Updates production config via Gist
+`.github/workflows/ci-cd.yml.EXAMPLE` builds the three images with Podman and pushes them
+to the GitHub Container Registry. Rename it to `ci-cd.yml` to use it.
 
 ### Security Checklist
 
@@ -414,8 +419,7 @@ OpenTelemetry traces are automatically collected:
 Run the comprehensive test suite:
 
 ```bash
-chmod +x test.sh
-./test.sh
+./scripts/test.sh
 ```
 
 **Test Coverage:**
@@ -453,7 +457,7 @@ This template is a great starting point, but every business has unique needs. If
 
 - [Go Documentation](https://go.dev/doc/)
 - [PostgreSQL Best Practices](https://www.postgresql.org/docs/)
-- [Docker Security](https://docs.docker.com/engine/security/)
+- [Podman and systemd (Quadlet)](https://docs.podman.io/en/latest/markdown/podman-systemd.unit.5.html)
 - [Prometheus Query Examples](https://prometheus.io/docs/prometheus/latest/querying/examples/)
 - [OpenTelemetry Go SDK](https://opentelemetry.io/docs/instrumentation/go/)
 

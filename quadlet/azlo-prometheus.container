@@ -1,0 +1,22 @@
+[Unit]
+Description=Azlo metrics
+StartLimitIntervalSec=0
+
+[Container]
+Image=docker.io/prom/prometheus:v3.17.0
+ContainerName=azlo-prometheus
+Network=azlo-app.network
+NetworkAlias=prometheus
+Volume=@REPO@/prometheus/prometheus.prod.yml:/etc/prometheus/prometheus.yml:ro
+Volume=azlo_prometheus_data:/prometheus
+DropCapability=all
+LogDriver=journald
+NoNewPrivileges=true
+
+[Service]
+Restart=always
+RestartSec=2
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

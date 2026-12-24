@@ -1,0 +1,35 @@
+// Sends the logs of this project's containers to Loki. Podman writes them to the
+// system log (journald). Other containers on the machine are left out.
+loki.relabel "containers" {
+  forward_to = []
+
+  // go-api is development, azlo- is production
+  rule {
+    source_labels = ["__journal_container_name"]
+    regex         = "(go-api|azlo-).*"
+    action        = "keep"
+  }
+  // azlo-api-1 and azlo-api-2 share the job azlo-api
+  rule {
+    source_labels = ["__journal_container_name"]
+    regex         = "(.+?)(-[0-9]+)?"
+    target_label  = "job"
+  }
+  rule {
+    source_labels = ["__journal_container_name"]
+    target_label  = "container"
+  }
+}
+
+loki.source.journal "containers" {
+  path          = "/var/log/journal"
+  max_age       = "12h"
+  relabel_rules = loki.relabel.containers.rules
+  forward_to    = [loki.write.loki.receiver]
+}
+
+loki.write "loki" {
+  endpoint {
+    url = "http://loki:3100/loki/api/v1/push"
+  }
+}

@@ -1,0 +1,47 @@
+[Unit]
+Description=Azlo API %i
+Wants=azlo-db.service azlo-redis.service
+After=azlo-db.service azlo-redis.service
+StartLimitIntervalSec=0
+
+[Container]
+# Runs twice, as azlo-api@1 and azlo-api@2, so one can restart while the other answers
+Image=localhost/azlo-api:latest
+ContainerName=azlo-api-%i
+Network=azlo-app.network
+Network=azlo-db.network
+NetworkAlias=api
+Environment=APP_ENV=production DB_SSL_MODE=require
+# Starting value; Settings > Sign-up decides after that
+Environment=ALLOW_REGISTRATION=true
+Secret=azlo_app_secret,target=app_secret
+Secret=azlo_database_url,target=database_url
+Secret=azlo_db_host,target=db_host
+Secret=azlo_db_port,target=db_port
+Secret=azlo_db_name,target=db_name
+Secret=azlo_db_user,target=db_user
+Secret=azlo_db_password,target=db_password
+Secret=azlo_redis_host,target=redis_host
+Secret=azlo_redis_port,target=redis_port
+Secret=azlo_redis_password,target=redis_password
+ReadOnly=true
+Tmpfs=/tmp
+DropCapability=all
+# As a list, because the image has no shell to run it with
+HealthCmd=["CMD","/app/healthcheck"]
+HealthInterval=5s
+HealthTimeout=5s
+HealthRetries=3
+HealthStartPeriod=40s
+# Counts as started when it answers, so a deploy never stops both at once
+Notify=healthy
+LogDriver=journald
+NoNewPrivileges=true
+
+[Service]
+Restart=always
+RestartSec=2
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

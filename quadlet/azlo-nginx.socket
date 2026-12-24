@@ -1,0 +1,12 @@
+# systemd holds the public ports and hands them to nginx. That way nginx sees each
+# visitor's real address, which the rate limits need, and visitors wait a moment
+# instead of getting an error while nginx restarts.
+[Unit]
+Description=Azlo web ports
+
+[Socket]
+ListenStream=0.0.0.0:80
+ListenStream=0.0.0.0:443
+
+[Install]
+WantedBy=sockets.target

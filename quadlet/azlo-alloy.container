@@ -1,0 +1,28 @@
+[Unit]
+Description=Azlo log collector
+Wants=azlo-loki.service
+After=azlo-loki.service
+StartLimitIntervalSec=0
+
+[Container]
+# Reads the system log, so it needs no access to Podman. It only sees what this
+# Linux user may read.
+Image=docker.io/grafana/alloy:v1.23.0
+ContainerName=azlo-alloy
+Network=azlo-app.network
+Exec=run --storage.path=/data --disable-reporting /etc/alloy/config.alloy
+Volume=@REPO@/alloy/config.alloy:/etc/alloy/config.alloy:ro
+Volume=azlo_alloy_data:/data
+Volume=/var/log/journal:/var/log/journal:ro
+Volume=/etc/machine-id:/etc/machine-id:ro
+DropCapability=all
+LogDriver=journald
+NoNewPrivileges=true
+
+[Service]
+Restart=always
+RestartSec=2
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

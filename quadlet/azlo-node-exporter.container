@@ -1,0 +1,24 @@
+[Unit]
+Description=Azlo server metrics
+StartLimitIntervalSec=0
+
+[Container]
+Image=docker.io/prom/node-exporter:v1.13.1
+ContainerName=azlo-node-exporter
+Network=azlo-app.network
+NetworkAlias=node-exporter
+Exec=--path.procfs=/host/proc --path.sysfs=/host/sys --path.rootfs=/rootfs
+Volume=/proc:/host/proc:ro
+Volume=/sys:/host/sys:ro
+Volume=/:/rootfs:ro
+DropCapability=all
+LogDriver=journald
+NoNewPrivileges=true
+
+[Service]
+Restart=always
+RestartSec=2
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

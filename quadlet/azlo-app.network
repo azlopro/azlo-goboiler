@@ -1,0 +1,4 @@
+[Network]
+NetworkName=azlo-app
+# No way in or out except through a container that is also on another network
+Internal=true

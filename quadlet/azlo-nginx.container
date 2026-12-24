@@ -1,0 +1,32 @@
+[Unit]
+Description=Azlo web server
+Wants=azlo-api@1.service azlo-api@2.service
+After=azlo-api@1.service azlo-api@2.service
+Requires=azlo-nginx.socket
+After=azlo-nginx.socket
+StartLimitIntervalSec=0
+
+[Container]
+Image=localhost/azlo-nginx:latest
+ContainerName=azlo-nginx
+Network=azlo-app.network
+# The two sockets from azlo-nginx.socket. They must match "listen" in nginx.conf.
+Environment=NGINX=3:4;
+Secret=azlo_tls_cert,target=/etc/nginx/certs/cert.pem,uid=101,mode=0400
+Secret=azlo_tls_key,target=/etc/nginx/certs/key.pem,uid=101,mode=0400
+ReadOnly=true
+Tmpfs=/tmp
+DropCapability=all
+LogDriver=journald
+NoNewPrivileges=true
+
+[Service]
+# Without this, nginx processes that compete for a visitor get stuck, and about 1
+# in 1000 connections is never answered
+NonBlocking=true
+Restart=always
+RestartSec=2
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

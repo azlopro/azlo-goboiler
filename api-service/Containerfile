@@ -1,8 +1,8 @@
 # =============================================================================
-# Dockerfile - Fixed user and security issues
+# Image for the Go API
 # =============================================================================
 # Multi-stage build for optimized production image
-FROM golang:1.27-alpine AS builder
+FROM docker.io/library/golang:1.27-alpine AS builder
 
 # Install build-time dependencies.
 RUN apk add --no-cache git ca-certificates tzdata wget
@@ -47,9 +47,8 @@ COPY --from=builder --chown=nonroot:nonroot /app/healthcheck /app/healthcheck
 # Expose the port that the application listens on.
 EXPOSE 8080
 
-# Define a health check that works with distroless.
-HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \
-    CMD ["/app/healthcheck"]
+# The health check, /app/healthcheck, is set up in compose.yml and quadlet/, as
+# Podman's image format has no field for it.
 
 # Define the command to run when the container starts.
 ENTRYPOINT ["/app/main"]

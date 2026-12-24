@@ -545,7 +545,7 @@
       },
       "targets": [
         {
-          "expr": "sum(rate(container_network_receive_bytes_total{id=\"/\", interface!~\"lo|veth.*|br-.*|docker.*|tailscale.*\"}[$__rate_interval]))",
+          "expr": "sum(rate(container_network_receive_bytes_total{id=\"/\", interface!~\"lo|veth.*|br-.*|podman.*|tailscale.*\"}[$__rate_interval]))",
           "legendFormat": "In",
           "range": true,
           "refId": "A",
@@ -555,7 +555,7 @@
           }
         },
         {
-          "expr": "sum(rate(container_network_transmit_bytes_total{id=\"/\", interface!~\"lo|veth.*|br-.*|docker.*|tailscale.*\"}[$__rate_interval]))",
+          "expr": "sum(rate(container_network_transmit_bytes_total{id=\"/\", interface!~\"lo|veth.*|br-.*|podman.*|tailscale.*\"}[$__rate_interval]))",
           "legendFormat": "Out",
           "range": true,
           "refId": "B",

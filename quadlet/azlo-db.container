@@ -1,0 +1,38 @@
+[Unit]
+Description=Azlo database
+StartLimitIntervalSec=0
+
+[Container]
+Image=docker.io/library/postgres:18-alpine
+ContainerName=azlo-db
+Network=azlo-db.network
+NetworkAlias=db
+Exec=postgres -c log_connections=on
+Secret=azlo_db_name,target=postgres_db
+Secret=azlo_db_user,target=postgres_user
+Secret=azlo_db_password,target=postgres_password
+Secret=azlo_tls_cert,target=/etc/ssl/certs/cert.pem
+Secret=azlo_tls_key,target=/etc/ssl/certs/key.pem
+Environment=POSTGRES_DB_FILE=/run/secrets/postgres_db
+Environment=POSTGRES_USER_FILE=/run/secrets/postgres_user
+Environment=POSTGRES_PASSWORD_FILE=/run/secrets/postgres_password
+Volume=azlo_postgres_data:/var/lib/postgresql
+Volume=@REPO@/scripts/init-db-ssl.sh:/docker-entrypoint-initdb.d/init-db-ssl.sh:ro
+# Over TCP: the temporary server used while creating the database has no TCP
+HealthCmd=pg_isready -h 127.0.0.1 -q
+HealthInterval=5s
+HealthTimeout=5s
+HealthRetries=5
+HealthStartPeriod=60s
+Notify=healthy
+StopTimeout=60
+LogDriver=journald
+NoNewPrivileges=true
+
+[Service]
+Restart=always
+RestartSec=2
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

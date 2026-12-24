@@ -1,34 +1,18 @@
-# --- Configuration ---
--include .env
-export
-
 .PHONY: setup up down clean test
 
 setup:
-	@echo "🔧 Provisioning unprivileged filesystem context..."
-	@# 1. Proactively create the exact path Tempo expects
-	@# This avoids the container having to run 'mkdir'
-	mkdir -p ./tempo/data/traces
-	@# 2. Assign ownership to the non-root runtime UID
-	sudo chown -R 10001:10001 ./tempo/data
-	@# 3. Secure permissions
-	chmod -R 775 ./tempo/data
-	@# 4. Generate SSL certificates
-	chmod +x scripts/generate-certs.sh
-	./scripts/generate-certs.sh
-	@echo "✅ Setup complete."
+	@test -f .env || { cp .env.example .env && echo "Created .env. Set APP_SECRET in it."; }
+	@./scripts/generate-certs.sh
 
 up:
-	@echo "🏗️ Launching stack with unprivileged volumes..."
-	docker-compose up -d --build
+	podman-compose up -d --build
 
 down:
-	@echo "🛑 Shutting down..."
-	docker-compose down
+	podman-compose down
 
+# Also deletes the database and all other data
 clean:
-	@echo "🧹 Wiping state and generated artifacts..."
-	docker-compose down -v --remove-orphans
+	podman-compose down -v --remove-orphans
 
 test:
 	@./scripts/test.sh

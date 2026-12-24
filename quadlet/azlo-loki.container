@@ -1,0 +1,23 @@
+[Unit]
+Description=Azlo logs
+StartLimitIntervalSec=0
+
+[Container]
+Image=docker.io/grafana/loki:3.7.11
+ContainerName=azlo-loki
+Network=azlo-app.network
+NetworkAlias=loki
+Exec=-config.file=/etc/loki/config.yml
+Volume=@REPO@/loki/loki-config.yml:/etc/loki/config.yml:ro
+Volume=azlo_loki_data:/loki
+DropCapability=all
+LogDriver=journald
+NoNewPrivileges=true
+
+[Service]
+Restart=always
+RestartSec=2
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

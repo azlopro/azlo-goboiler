@@ -1,0 +1,25 @@
+[Unit]
+Description=Azlo container metrics
+StartLimitIntervalSec=0
+
+[Container]
+# Reads the numbers systemd keeps for each service, so it needs no access to Podman
+Image=ghcr.io/google/cadvisor:v0.61.1
+ContainerName=azlo-cadvisor
+Network=azlo-app.network
+NetworkAlias=cadvisor
+PodmanArgs=--cgroupns=host
+Exec=-housekeeping_interval=10s -docker_only=true -raw_cgroup_prefix_whitelist=/user.slice
+Volume=/sys/fs/cgroup:/sys/fs/cgroup:ro
+Volume=/proc:/rootfs/proc:ro
+DropCapability=all
+LogDriver=journald
+NoNewPrivileges=true
+
+[Service]
+Restart=always
+RestartSec=2
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

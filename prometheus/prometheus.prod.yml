@@ -11,19 +11,23 @@ scrape_configs:
     metrics_path: /metrics
     dns_sd_configs:
       - names:
-          - 'tasks.api' # Special DNS entry in Swarm that returns IPs of all replicas
+          - 'api' # Gives the address of every running API container
         type: 'A'
         port: 8080
 
-  # One target per Swarm node
   - job_name: 'node'
-    dns_sd_configs:
-      - names: ['tasks.node-exporter']
-        type: 'A'
-        port: 9100
+    static_configs:
+      - targets: ['node-exporter:9100']
 
+  # cAdvisor reports every service of this user. Keep the server total and the
+  # azlo services, named after their systemd unit: azlo-api@1.service -> azlo-api
   - job_name: 'containers'
-    dns_sd_configs:
-      - names: ['tasks.cadvisor']
-        type: 'A'
-        port: 8080
+    static_configs:
+      - targets: ['cadvisor:8080']
+    metric_relabel_configs:
+      - source_labels: [__name__, id]
+        regex: 'container_.*;(/|.*/azlo-[a-z-]+(@[0-9]+)?\.service)|[^c].*|c[^o].*'
+        action: keep
+      - source_labels: [id]
+        regex: '.*/(azlo-[a-z-]+)(@[0-9]+)?\.service'
+        target_label: name

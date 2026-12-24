@@ -1,0 +1,29 @@
+[Unit]
+Description=Azlo cache
+StartLimitIntervalSec=0
+
+[Container]
+Image=docker.io/library/redis:8.0.6-alpine
+ContainerName=azlo-redis
+Network=azlo-db.network
+NetworkAlias=redis
+User=redis
+Exec=sh -c 'exec redis-server --requirepass "$$(cat /run/secrets/redis_password)"'
+Secret=azlo_redis_password,target=redis_password
+Volume=azlo_redis_data:/data
+DropCapability=all
+HealthCmd=REDISCLI_AUTH=$$(cat /run/secrets/redis_password) redis-cli ping | grep -q PONG
+HealthInterval=5s
+HealthTimeout=3s
+HealthRetries=5
+Notify=healthy
+LogDriver=journald
+NoNewPrivileges=true
+
+[Service]
+Restart=always
+RestartSec=2
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target
