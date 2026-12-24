@@ -61,12 +61,15 @@ func mapUniqueViolation(err error) error {
 // --- Auth & Basic ---
 
 func (r *PostgresUserRepository) Create(ctx context.Context, user *models.User) error {
-	query := `
-		INSERT INTO auth.users (id, username, email, password_hash, created_at, updated_at, is_active, role)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`
-	_, err := r.db.Exec(ctx, query,
-		user.ID, user.Username, user.Email, user.PasswordHash, user.CreatedAt, user.UpdatedAt, user.IsActive, user.Role)
-	return mapUniqueViolation(err)
+	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO auth.users (id, username, email, password_hash, created_at, updated_at, is_active, role)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+			user.ID, user.Username, user.Email, user.PasswordHash, user.CreatedAt, user.UpdatedAt, user.IsActive, user.Role); err != nil {
+			return mapUniqueViolation(err)
+		}
+		return record(ctx, tx, user.ID, ActionRegistered, "", nil)
+	})
 }
 
 func (r *PostgresUserRepository) GetByID(ctx context.Context, id string) (*models.User, error) {
@@ -106,21 +109,46 @@ func (r *PostgresUserRepository) GetByEmailOrUsername(ctx context.Context, email
 // --- User Management ---
 
 func (r *PostgresUserRepository) Update(ctx context.Context, user *models.User) error {
-	query := `
-		UPDATE auth.users 
-		SET username = $1, email = $2, updated_at = $3
-		WHERE id = $4 AND is_active = true`
-	_, err := r.db.Exec(ctx, query, user.Username, user.Email, time.Now(), user.ID)
-	return mapUniqueViolation(err)
+	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		var username, email string
+		err := tx.QueryRow(ctx, "SELECT username, email FROM auth.users WHERE id = $1 AND is_active FOR UPDATE", user.ID).Scan(&username, &email)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return core.ErrUserNotFound
+		}
+		if err != nil {
+			return err
+		}
+		// Which fields changed, but not what they were
+		changed := []string{}
+		if username != user.Username {
+			changed = append(changed, "username")
+		}
+		if email != user.Email {
+			changed = append(changed, "email")
+		}
+		if len(changed) == 0 {
+			return nil
+		}
+		if _, err := tx.Exec(ctx, "UPDATE auth.users SET username = $1, email = $2, updated_at = now() WHERE id = $3",
+			user.Username, user.Email, user.ID); err != nil {
+			return mapUniqueViolation(err)
+		}
+		return record(ctx, tx, user.ID, ActionProfileChanged, "", map[string]any{"fields": changed})
+	})
 }
 
 func (r *PostgresUserRepository) UpdatePassword(ctx context.Context, userID, hash string) (int, error) {
 	var version int
-	err := r.db.QueryRow(ctx, `
-		UPDATE auth.users
-		SET password_hash = $1, updated_at = $2, session_version = session_version + 1
-		WHERE id = $3 AND is_active = true
-		RETURNING session_version`, hash, time.Now(), userID).Scan(&version)
+	err := pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(ctx, `
+			UPDATE auth.users
+			SET password_hash = $1, updated_at = $2, session_version = session_version + 1
+			WHERE id = $3 AND is_active = true
+			RETURNING session_version`, hash, time.Now(), userID).Scan(&version); err != nil {
+			return err
+		}
+		return record(ctx, tx, userID, ActionPasswordChanged, "", nil)
+	})
 	return version, err
 }
 
@@ -134,8 +162,12 @@ func (r *PostgresUserRepository) SessionValid(ctx context.Context, userID string
 }
 
 func (r *PostgresUserRepository) UpdateLastLogin(ctx context.Context, userID string) error {
-	_, err := r.db.Exec(ctx, "UPDATE auth.users SET last_login = $1 WHERE id = $2", time.Now(), userID)
-	return err
+	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "UPDATE auth.users SET last_login = $1 WHERE id = $2", time.Now(), userID); err != nil {
+			return err
+		}
+		return record(ctx, tx, userID, ActionLogin, "", nil)
+	})
 }
 
 // Locations lists where a user works, by name.

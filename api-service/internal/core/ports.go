@@ -35,6 +35,7 @@ type UserRepository interface {
 	// UpdatePassword also raises the session version and returns the new one.
 	UpdatePassword(ctx context.Context, userID, hash string) (int, error)
 	SessionValid(ctx context.Context, userID string, version int) (bool, error)
+	// UpdateLastLogin also adds the login to the activity log.
 	UpdateLastLogin(ctx context.Context, userID string) error
 	Role(ctx context.Context, userID string) (string, error)
 	Locations(ctx context.Context, userID string) ([]models.Location, error)
@@ -48,9 +49,9 @@ type AccessStore interface {
 	Users(ctx context.Context, viewerID string, filter models.UserFilter, limit, offset int) (users []models.User, total int, err error)
 	SetAccess(ctx context.Context, viewerID, userID string, req models.UpdateAccessRequest) error
 	Locations(ctx context.Context, viewerID string) ([]models.LocationSummary, error)
-	CreateLocation(ctx context.Context, location models.Location) error
-	RenameLocation(ctx context.Context, location models.Location) error
-	DeleteLocation(ctx context.Context, id string) error
+	CreateLocation(ctx context.Context, viewerID string, location models.Location) error
+	RenameLocation(ctx context.Context, viewerID string, location models.Location) error
+	DeleteLocation(ctx context.Context, viewerID, id string) error
 
 	Invites(ctx context.Context, viewerID string) ([]models.Invite, error)
 	CreateInvite(ctx context.Context, viewerID string, invite models.Invite, tokenHash []byte) error
@@ -60,7 +61,9 @@ type AccessStore interface {
 	AcceptInvite(ctx context.Context, tokenHash []byte, user models.User) error
 
 	RegistrationOpen(ctx context.Context, fallback bool) (bool, error)
-	SetRegistration(ctx context.Context, open bool) error
+	SetRegistration(ctx context.Context, viewerID string, open bool) error
+
+	Activity(ctx context.Context, before int64, limit int) ([]models.Activity, error)
 }
 
 // UserService defines the business logic.

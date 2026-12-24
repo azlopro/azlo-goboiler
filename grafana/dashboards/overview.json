@@ -8,7 +8,7 @@
   "editable": true,
   "schemaVersion": 41,
   "version": 1,
-  "timezone": "browser",
+  "timezone": "",
   "refresh": "30s",
   "graphTooltip": 1,
   "time": {

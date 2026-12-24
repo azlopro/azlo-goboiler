@@ -3,6 +3,11 @@ import { settingsSearch } from './search.js';
 
 export const APP_NAME = 'Azlo';
 
+// How dates and numbers look, and the clock they follow. The name of the time zone
+// includes summer time, so everyone sees the same time wherever they are.
+export const LOCALE = 'en-GB';
+export const TIME_ZONE = 'Europe/Copenhagen';
+
 // The names shown for the roles in the API's models/user.go
 export const ROLES = { user: 'User', admin: 'Admin', superadmin: 'Superadmin' };
 
@@ -19,6 +24,7 @@ const SETTINGS = [
   { href: '/users.html', text: 'Users', icon: 'users', roles: ['admin', 'superadmin'] },
   { href: '/locations.html', text: 'Locations', icon: 'places', roles: ['superadmin'] },
   { href: '/signup.html', text: 'Sign-up', icon: 'access', roles: ['superadmin'] },
+  { href: '/activity.html', text: 'Activity', icon: 'activity', roles: ['superadmin'] },
 ];
 
 export const $ = (selector, root = document) => root.querySelector(selector);
@@ -250,7 +256,7 @@ export function passwordFields() {
   }
 }
 
-const dateFormat = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
-const timeFormat = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const dateFormat = new Intl.DateTimeFormat(LOCALE, { timeZone: TIME_ZONE, day: 'numeric', month: 'short', year: 'numeric' });
+const timeFormat = new Intl.DateTimeFormat(LOCALE, { timeZone: TIME_ZONE, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 export const date = (value) => dateFormat.format(new Date(value));
 export const time = (value) => (value ? timeFormat.format(new Date(value)) : 'Never');

@@ -1,38 +1,208 @@
-# /grafana/provisioning/alerting/rules.yml
+# Shown in Grafana under Alerting, and emailed to ALERT_EMAIL if an email account is
+# set up. Each expression gives the number that is compared with the limit below it.
 apiVersion: 1
 
 groups:
-  - name: APIServiceAlerts
-    folder: API Alerts
+  - orgId: 1
+    name: Alerts
+    folder: Alerts
     interval: 1m
     rules:
+      # [1m] skips the last measurement of a replaced container, which Prometheus
+      # otherwise shows for 5 minutes when both restart in the same deploy
       - uid: go-api-down-alert-uid
-        title: GoAPIDown
-        alert: GoAPIDown
-        for: 1m
-        noDataState: OK
+        title: API is down
+        for: 2m
+        noDataState: Alerting
+        execErrState: Error
         labels:
           severity: critical
         annotations:
-          summary: "Go API ({{ $labels.instance }}) is down"
-          description: "{{ $labels.instance }} of job {{ $labels.job }} has been down for more than 1 minute."
+          summary: "No API container answers, so the site does not work"
+        condition: B
         data:
           - refId: A
-            queryType: ''  # Required for v12
-            relativeTimeRange:  # <-- MOVED HERE (root level)
-              from: 600  # 10 min lookback (safer default; adjust as needed)
-              to: 0
-            datasourceUid: prometheus_ds  # Confirm this matches your DS UID
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus_ds
             model:
               refId: A
-              expr: up{job="go-api"} == 0
-              queryType: ''
-              editorMode: code
-              range: true  # Enables range query mode
-              intervalMs: 1000  # 1s step (fine for up{} metric)
-              maxDataPoints: 43200
-              hide: false
-              datasource:
-                type: prometheus
-                uid: prometheus_ds
-        condition: A
+              expr: 'absent(last_over_time(up{job="go-api"}[1m]) == 1) or vector(0)'
+              instant: true
+              range: false
+              queryType: instant
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+      - uid: api-container-hangs
+        title: An API container hangs
+        for: 2m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+        annotations:
+          summary: "An API container is running but does not answer"
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus_ds
+            model:
+              refId: A
+              expr: 'count(last_over_time(up{job="go-api"}[1m]) == 0) or vector(0)'
+              instant: true
+              range: false
+              queryType: instant
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+      - uid: server-errors
+        title: Many server errors
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: critical
+        annotations:
+          summary: "More than 10 requests failed with a server error in 10 minutes"
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus_ds
+            model:
+              refId: A
+              expr: 'sum(increase(http_request_duration_seconds_count{route!~"/health|/metrics", code=~"5.."}[10m]))'
+              instant: true
+              range: false
+              queryType: instant
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [10] }
+      - uid: failed-logins
+        title: Many failed logins
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+        annotations:
+          summary: "More than 50 failed logins in 10 minutes. Someone may be guessing passwords. Live Requests shows from where"
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus_ds
+            model:
+              refId: A
+              expr: 'sum(increase(http_request_duration_seconds_count{route="/auth/login", code=~"401|429"}[10m]))'
+              instant: true
+              range: false
+              queryType: instant
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [50] }
+      - uid: disk-full
+        title: Disk is almost full
+        for: 10m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+        annotations:
+          summary: "More than 85 percent of the server disk is used"
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus_ds
+            model:
+              refId: A
+              expr: 'max(100 * (1 - node_filesystem_avail_bytes{mountpoint="/", fstype!~"tmpfs|overlay|squashfs"} / node_filesystem_size_bytes{mountpoint="/", fstype!~"tmpfs|overlay|squashfs"}))'
+              instant: true
+              range: false
+              queryType: instant
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [85] }
+      - uid: certificate-expires
+        title: Certificate expires soon
+        for: 1h
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+        annotations:
+          summary: "The certificate in use expires within 21 days. Renew it and run scripts/deploy-prod.sh"
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus_ds
+            model:
+              refId: A
+              expr: '(21 * 86400 - (min(azlo_certificate_expires_seconds) - time())) > 0'
+              instant: true
+              range: false
+              queryType: instant
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+      - uid: logs-missing
+        title: Logs have stopped
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+        annotations:
+          summary: "No logs from the API for 15 minutes"
+        condition: B
+        data:
+          - refId: A
+            relativeTimeRange: { from: 900, to: 0 }
+            datasourceUid: loki_ds
+            model:
+              refId: A
+              expr: 'absent_over_time({job=~".*api"}[15m])'
+              instant: true
+              range: false
+              queryType: instant
+          - refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }

@@ -1,0 +1,5 @@
+[Network]
+NetworkName=azlo-monitor
+# Logs, traces and metrics have no login of their own. nginx and the database are
+# not on this network, so someone who breaks into them cannot read or fake them.
+Internal=true

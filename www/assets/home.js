@@ -1,4 +1,4 @@
-import { $, ahead, api, date, el, icon, lastRole, noPlace, placeBadge, roleBadge, start, time } from './app.js';
+import { $, ahead, api, date, el, icon, lastRole, LOCALE, noPlace, placeBadge, roleBadge, start, time } from './app.js';
 
 const OVERVIEW = '/api/v1/admin/overview';
 const overview = ['admin', 'superadmin'].includes(lastRole()) && ahead(OVERVIEW);
@@ -20,7 +20,7 @@ if (user.role !== 'user') {
   const figures = [[total, total === 1 ? 'User' : 'Users', 'users'], [recent, 'Logged in this week', 'week'], [admins, admins === 1 ? 'Admin' : 'Admins', 'admin'],
     [locations, locations === 1 ? 'Location' : 'Locations', 'places']];
   $('.band').append(el('dl', { className: 'figures' },
-    ...figures.map(([value, name, shape]) => el('div', {}, el('dt', {}, icon(shape), name), el('dd', {}, value.toLocaleString())))));
+    ...figures.map(([value, name, shape]) => el('div', {}, el('dt', {}, icon(shape), name), el('dd', {}, value.toLocaleString(LOCALE))))));
   drawSignups(signups);
 }
 
@@ -28,8 +28,8 @@ function drawSignups(days) {
   // The top of the scale is an even number, so the middle is a whole one
   const top = Math.max(2, 2 * Math.ceil(Math.max(...days.map((d) => d.count)) / 2));
   const sum = days.reduce((n, d) => n + d.count, 0);
-  // Midday, so the day is the same in every time zone nearby
-  const label = (day) => new Date(`${day}T12:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+  // The day is already right, so it must not be moved to another time zone
+  const label = (day) => new Date(`${day}T00:00Z`).toLocaleDateString(LOCALE, { timeZone: 'UTC', day: 'numeric', month: 'short' });
   const users = (n) => `${n} new ${n === 1 ? 'user' : 'users'}`;
   const total = `${users(sum)} in 30 days`;
   const readout = $('#readout');

@@ -111,6 +111,7 @@ func main() {
 			MaxConnLifetime:   time.Duration(getEnvInt("DB_MAX_CONN_LIFETIME_MINUTES", 60)) * time.Minute,
 			MaxConnIdleTime:   time.Duration(getEnvInt("DB_MAX_CONN_IDLE_MINUTES", 30)) * time.Minute,
 			HealthCheckPeriod: time.Duration(getEnvInt("DB_HEALTH_CHECK_MINUTES", 5)) * time.Minute,
+			TimeZone:          cfg.TimeZone,
 		}
 
 		db, err = database.ConnectDBWithConfig(dsn, dbConfig)
@@ -162,6 +163,7 @@ func main() {
 
 	// Start database connection monitoring
 	database.StartConnectionMonitoring(db)
+	database.StartActivityCleanup(db)
 	database.RegisterMetrics(db)
 
 	// Redis Connection with retry logic

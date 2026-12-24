@@ -19,7 +19,13 @@ type DatabaseConfig struct {
 	MaxConnLifetime   time.Duration
 	MaxConnIdleTime   time.Duration
 	HealthCheckPeriod time.Duration
+	// TimeZone decides when a day begins and ends in queries, summer and winter.
+	// Times are stored in UTC no matter what this is.
+	TimeZone string
 }
+
+// DefaultTimeZone is a name, never "+1", so that summer time follows by itself.
+const DefaultTimeZone = "Europe/Copenhagen"
 
 // DefaultDatabaseConfig returns production-ready database configuration
 func DefaultDatabaseConfig() *DatabaseConfig {
@@ -29,6 +35,7 @@ func DefaultDatabaseConfig() *DatabaseConfig {
 		MaxConnLifetime:   time.Hour,
 		MaxConnIdleTime:   time.Minute * 30,
 		HealthCheckPeriod: time.Minute * 5,
+		TimeZone:          DefaultTimeZone,
 	}
 }
 
@@ -56,18 +63,14 @@ func ConnectDBWithConfig(dsn string, dbConfig *DatabaseConfig) (*pgxpool.Pool, e
 	config.MaxConnIdleTime = dbConfig.MaxConnIdleTime
 	config.HealthCheckPeriod = dbConfig.HealthCheckPeriod
 
+	config.ConnConfig.RuntimeParams["timezone"] = dbConfig.TimeZone // An unknown name stops the app here
+
 	// Set up connection hooks for monitoring and initialization
 	config.AfterConnect = func(ctx context.Context, conn *pgx.Conn) error {
 		// Set up any per-connection configuration
 		_, err := conn.Exec(ctx, "SET application_name = 'go-api-boilerplate'")
 		if err != nil {
 			log.Warn().Err(err).Msg("Failed to set application name")
-		}
-
-		// Set timezone
-		_, err = conn.Exec(ctx, "SET timezone = 'UTC'")
-		if err != nil {
-			log.Warn().Err(err).Msg("Failed to set timezone")
 		}
 
 		log.Debug().Msg("Database connection established")
@@ -180,6 +183,34 @@ func InitializeSchema(db *pgxpool.Pool) error {
 		return fmt.Errorf("failed to create invite and settings tables: %v", err)
 	}
 
+	// The activity log can only be added to. Not even this app can change it or
+	// delete lines before they are ActivityDays old. IDs only, and no foreign keys,
+	// so it survives a deleted user without keeping their name.
+	if _, err := db.Exec(ctx, fmt.Sprintf(`
+		CREATE TABLE IF NOT EXISTS auth.activity (
+			id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+			at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+			actor_id UUID,
+			action VARCHAR(50) NOT NULL,
+			target_id UUID,
+			details JSONB NOT NULL DEFAULT '{}'
+		);
+		CREATE INDEX IF NOT EXISTS idx_activity_at ON auth.activity (at);
+		CREATE OR REPLACE FUNCTION auth.protect_activity() RETURNS TRIGGER AS $$
+		BEGIN
+			IF TG_OP = 'DELETE' AND OLD.at < now() - interval '%d days' THEN
+				RETURN OLD;
+			END IF;
+			RAISE EXCEPTION 'the activity log cannot be changed';
+		END;
+		$$ language 'plpgsql';
+		CREATE OR REPLACE TRIGGER protect_activity BEFORE UPDATE OR DELETE ON auth.activity
+			FOR EACH ROW EXECUTE FUNCTION auth.protect_activity();
+		CREATE OR REPLACE TRIGGER protect_activity_truncate BEFORE TRUNCATE ON auth.activity
+			FOR EACH STATEMENT EXECUTE FUNCTION auth.protect_activity();`, ActivityDays)); err != nil {
+		return fmt.Errorf("failed to create activity table: %v", err)
+	}
+
 	// Create indexes for users table
 	userIndexes := []string{
 		"CREATE INDEX IF NOT EXISTS idx_users_email ON auth.users(email);",
@@ -234,6 +265,28 @@ func StartConnectionMonitoring(db *pgxpool.Pool) {
 				Int64("acquire_count", stats.AcquireCount()).
 				Int64("canceled_acquire_count", stats.CanceledAcquireCount()).
 				Msg("Database connection pool statistics")
+		}
+	}()
+}
+
+// ActivityDays is how long the activity log is kept.
+const ActivityDays = 365
+
+// DeleteOldActivity removes lines from the activity log that are too old to keep.
+func DeleteOldActivity(ctx context.Context, db *pgxpool.Pool) error {
+	_, err := db.Exec(ctx, "DELETE FROM auth.activity WHERE at < now() - make_interval(days => $1)", ActivityDays)
+	return err
+}
+
+// StartActivityCleanup deletes old activity now and once a day.
+func StartActivityCleanup(db *pgxpool.Pool) {
+	go func() {
+		for ; ; time.Sleep(24 * time.Hour) {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+			if err := DeleteOldActivity(ctx, db); err != nil {
+				log.Error().Err(err).Msg("Failed to delete old activity")
+			}
+			cancel()
 		}
 	}()
 }

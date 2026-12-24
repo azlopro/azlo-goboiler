@@ -292,6 +292,14 @@ td .badge.bad { display: flex; width: fit-content; }
 .rows li > div { flex: 1 1 16rem; overflow-wrap: anywhere; }
 .rows strong { display: block; }
 .rows li > span { display: flex; gap: 0.5rem; }
+.log li { flex-wrap: nowrap; justify-content: flex-start; }
+.log p { flex: 1; overflow-wrap: anywhere; }
+.log strong { display: inline; }
+@media (max-width: 760px) {
+  .log li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0.1rem 1rem; }
+  .log .icon { grid-row: span 2; }
+  .log time { grid-column: 2; }
+}
 input[readonly] { background: color-mix(in srgb, var(--ink) 6%, transparent); }
 
 /* --- Dialog and notices --- */

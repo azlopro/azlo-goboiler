@@ -72,18 +72,26 @@ func (r *AccessRepository) CreateInvite(ctx context.Context, viewerID string, in
 			invite.ID, tokenHash, invite.Email, invite.Role, viewerID, invite.ExpiresAt); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, "INSERT INTO auth.invite_locations (invite_id, location_id) SELECT DISTINCT $1::uuid, id FROM unnest($2::uuid[]) AS id",
-			invite.ID, ids)
-		return err
+		if _, err := tx.Exec(ctx, "INSERT INTO auth.invite_locations (invite_id, location_id) SELECT DISTINCT $1::uuid, id FROM unnest($2::uuid[]) AS id",
+			invite.ID, ids); err != nil {
+			return err
+		}
+		return record(ctx, tx, viewerID, ActionInviteCreated, "", map[string]any{"role": invite.Role})
 	})
 }
 
 func (r *AccessRepository) CancelInvite(ctx context.Context, viewerID, id string) error {
-	tag, err := r.db.Exec(ctx, "DELETE FROM auth.invites i WHERE i.id = $2 AND "+seesInvite, viewerID, id)
-	if err == nil && tag.RowsAffected() == 0 {
-		return core.ErrInvalidInvite
-	}
-	return err
+	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		var role string
+		err := tx.QueryRow(ctx, "DELETE FROM auth.invites i WHERE i.id = $2 AND "+seesInvite+" RETURNING i.role", viewerID, id).Scan(&role)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return core.ErrInvalidInvite
+		}
+		if err != nil {
+			return err
+		}
+		return record(ctx, tx, viewerID, ActionInviteCancelled, "", map[string]any{"role": role})
+	})
 }
 
 type querier interface {
@@ -130,8 +138,11 @@ func (r *AccessRepository) AcceptInvite(ctx context.Context, tokenHash []byte, u
 			SELECT $1, location_id FROM auth.invite_locations WHERE invite_id = $2`, user.ID, invite.ID); err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, "DELETE FROM auth.invites WHERE id = $1", invite.ID)
-		return err
+		var inviter string
+		if err := tx.QueryRow(ctx, "DELETE FROM auth.invites WHERE id = $1 RETURNING created_by", invite.ID).Scan(&inviter); err != nil {
+			return err
+		}
+		return record(ctx, tx, user.ID, ActionInviteAccepted, inviter, map[string]any{"role": invite.Role})
 	})
 }
 
@@ -145,7 +156,15 @@ func (r *AccessRepository) RegistrationOpen(ctx context.Context, fallback bool) 
 }
 
 // SetRegistration is for superadmins, which the router checks.
-func (r *AccessRepository) SetRegistration(ctx context.Context, open bool) error {
-	_, err := r.db.Exec(ctx, "INSERT INTO auth.settings (registration) VALUES ($1) ON CONFLICT (one) DO UPDATE SET registration = $1", open)
-	return err
+func (r *AccessRepository) SetRegistration(ctx context.Context, viewerID string, open bool) error {
+	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "INSERT INTO auth.settings (registration) VALUES ($1) ON CONFLICT (one) DO UPDATE SET registration = $1", open); err != nil {
+			return err
+		}
+		action := ActionRegistrationClose
+		if open {
+			action = ActionRegistrationOpen
+		}
+		return record(ctx, tx, viewerID, action, "", nil)
+	})
 }

@@ -25,7 +25,22 @@ loki.source.journal "containers" {
   path          = "/var/log/journal"
   max_age       = "12h"
   relabel_rules = loki.relabel.containers.rules
-  forward_to    = [loki.write.loki.receiver]
+  forward_to    = [loki.process.private.receiver]
+}
+
+// nginx's error log always includes the full address, and cannot be told not to.
+// Remove what comes after ? from it, as that holds what people search for.
+loki.process "private" {
+  forward_to = [loki.write.loki.receiver]
+
+  stage.match {
+    selector = "{job=~\".*nginx\"}"
+
+    stage.replace {
+      expression = "(\\?[^\\s\"]*)"
+      replace    = ""
+    }
+  }
 }
 
 loki.write "loki" {

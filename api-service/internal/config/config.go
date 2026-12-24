@@ -41,6 +41,7 @@ type Config struct {
 	RedisPort            int      `mapstructure:"REDIS_PORT"`
 	RedisPassword        string   `mapstructure:"REDIS_PASSWORD"`
 	RateLimit            int      `mapstructure:"RATE_LIMIT"`
+	TimeZone             string   `mapstructure:"TIME_ZONE"`
 	AllowRegistration    bool     `mapstructure:"ALLOW_REGISTRATION"`
 	LogLevel             string   `mapstructure:"LOG_LEVEL"`
 	RequestTimeout       int      `mapstructure:"REQUEST_TIMEOUT_SECONDS"`
@@ -91,6 +92,7 @@ func Load() (config Config, err error) {
 	}
 
 	// Universal Defaults
+	viper.SetDefault("TIME_ZONE", "Europe/Copenhagen")
 	viper.SetDefault("ALLOW_REGISTRATION", true)
 	viper.SetDefault("CORS_ALLOWED_ORIGINS", []string{"https://localhost", "https://localhost:8443"})
 	viper.SetDefault("DB_HOST", "localhost")

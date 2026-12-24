@@ -172,6 +172,10 @@ func (r *AccessRepository) SetAccess(ctx context.Context, viewerID, userID strin
 			return err
 		}
 
+		if err := recordAccess(ctx, tx, viewerID, user, req); err != nil {
+			return err
+		}
+
 		var superadminLeft bool
 		if err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM auth.users WHERE role = 'superadmin' AND is_active)").Scan(&superadminLeft); err != nil {
 			return err
@@ -181,6 +185,41 @@ func (r *AccessRepository) SetAccess(ctx context.Context, viewerID, userID strin
 		}
 		return nil
 	})
+}
+
+// recordAccess logs what SetAccess changed. user is how it was before.
+func recordAccess(ctx context.Context, tx pgx.Tx, viewerID string, user models.User, req models.UpdateAccessRequest) error {
+	if req.Role != nil && *req.Role != user.Role {
+		if err := record(ctx, tx, viewerID, ActionRoleChanged, user.ID, map[string]any{"from": user.Role, "to": *req.Role}); err != nil {
+			return err
+		}
+	}
+	if req.IsActive != nil && *req.IsActive != user.IsActive {
+		action := ActionDeactivated
+		if *req.IsActive {
+			action = ActionReactivated
+		}
+		if err := record(ctx, tx, viewerID, action, user.ID, nil); err != nil {
+			return err
+		}
+	}
+	if req.LocationIDs == nil {
+		return nil
+	}
+	had := make([]string, len(user.Locations))
+	for i, location := range user.Locations {
+		had[i] = location.ID
+	}
+	var added, removed []string
+	if err := tx.QueryRow(ctx, `
+		SELECT array_agg(name ORDER BY name) FILTER (WHERE id <> ALL($1::uuid[])), array_agg(name ORDER BY name) FILTER (WHERE id <> ALL($2::uuid[]))
+		FROM auth.locations WHERE id = ANY($1::uuid[] || $2::uuid[])`, had, *req.LocationIDs).Scan(&added, &removed); err != nil {
+		return err
+	}
+	if len(added)+len(removed) == 0 {
+		return nil
+	}
+	return record(ctx, tx, viewerID, ActionLocationsChanged, user.ID, map[string]any{"added": added, "removed": removed})
 }
 
 // checkLocations refuses locations that the viewer does not manage.
@@ -223,11 +262,18 @@ func (r *AccessRepository) MakeSuperadmin(ctx context.Context, username string) 
 		if err := lockAccess(ctx, tx); err != nil {
 			return err
 		}
-		tag, err := tx.Exec(ctx, "UPDATE auth.users SET role = 'superadmin', updated_at = now() WHERE username = $1 AND is_active", username)
-		if err == nil && tag.RowsAffected() == 0 {
+		var id, role string
+		err := tx.QueryRow(ctx, "SELECT id, role FROM auth.users WHERE username = $1 AND is_active FOR UPDATE", username).Scan(&id, &role)
+		if errors.Is(err, pgx.ErrNoRows) {
 			return core.ErrUserNotFound
 		}
-		return err
+		if err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, "UPDATE auth.users SET role = 'superadmin', updated_at = now() WHERE id = $1", id); err != nil {
+			return err
+		}
+		return record(ctx, tx, "", ActionRoleChanged, id, map[string]any{"from": role, "to": models.RoleSuperadmin})
 	})
 }
 
@@ -249,25 +295,44 @@ func (r *AccessRepository) Locations(ctx context.Context, viewerID string) ([]mo
 
 // CreateLocation, RenameLocation and DeleteLocation are for superadmins, which
 // the router checks.
-func (r *AccessRepository) CreateLocation(ctx context.Context, location models.Location) error {
-	_, err := r.db.Exec(ctx, "INSERT INTO auth.locations (id, name) VALUES ($1, $2)", location.ID, location.Name)
-	return mapLocationError(err)
+func (r *AccessRepository) CreateLocation(ctx context.Context, viewerID string, location models.Location) error {
+	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "INSERT INTO auth.locations (id, name) VALUES ($1, $2)", location.ID, location.Name); err != nil {
+			return mapLocationError(err)
+		}
+		return record(ctx, tx, viewerID, ActionLocationCreated, "", map[string]any{"name": location.Name})
+	})
 }
 
-func (r *AccessRepository) RenameLocation(ctx context.Context, location models.Location) error {
-	tag, err := r.db.Exec(ctx, "UPDATE auth.locations SET name = $2 WHERE id = $1", location.ID, location.Name)
-	if err == nil && tag.RowsAffected() == 0 {
-		return core.ErrUnknownLocation
-	}
-	return mapLocationError(err)
+func (r *AccessRepository) RenameLocation(ctx context.Context, viewerID string, location models.Location) error {
+	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		var before string
+		err := tx.QueryRow(ctx, "SELECT name FROM auth.locations WHERE id = $1 FOR UPDATE", location.ID).Scan(&before)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return core.ErrUnknownLocation
+		}
+		if err != nil || before == location.Name {
+			return err
+		}
+		if _, err := tx.Exec(ctx, "UPDATE auth.locations SET name = $2 WHERE id = $1", location.ID, location.Name); err != nil {
+			return mapLocationError(err)
+		}
+		return record(ctx, tx, viewerID, ActionLocationRenamed, "", map[string]any{"from": before, "to": location.Name})
+	})
 }
 
-func (r *AccessRepository) DeleteLocation(ctx context.Context, id string) error {
-	tag, err := r.db.Exec(ctx, "DELETE FROM auth.locations WHERE id = $1", id)
-	if err == nil && tag.RowsAffected() == 0 {
-		return core.ErrUnknownLocation
-	}
-	return mapLocationError(err)
+func (r *AccessRepository) DeleteLocation(ctx context.Context, viewerID, id string) error {
+	return pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) error {
+		var name string
+		err := tx.QueryRow(ctx, "DELETE FROM auth.locations WHERE id = $1 RETURNING name", id).Scan(&name)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return core.ErrUnknownLocation
+		}
+		if err != nil {
+			return mapLocationError(err)
+		}
+		return record(ctx, tx, viewerID, ActionLocationDeleted, "", map[string]any{"name": name})
+	})
 }
 
 func mapLocationError(err error) error {

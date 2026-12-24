@@ -10,8 +10,12 @@ Image=localhost/azlo-api:latest
 ContainerName=azlo-api-%i
 Network=azlo-app.network
 Network=azlo-db.network
+# To send traces. The API is the only way from the site to this network.
+Network=azlo-monitor.network
 NetworkAlias=api
 Environment=APP_ENV=production DB_SSL_MODE=require
+# Also in www/assets/app.js and azlo-grafana.container
+Environment=TIME_ZONE=Europe/Copenhagen
 # Starting value; Settings > Sign-up decides after that
 Environment=ALLOW_REGISTRATION=true
 Secret=azlo_app_secret,target=app_secret
@@ -27,8 +31,8 @@ Secret=azlo_redis_password,target=redis_password
 ReadOnly=true
 Tmpfs=/tmp
 DropCapability=all
-# As a list, because the image has no shell to run it with
-HealthCmd=["CMD","/app/healthcheck"]
+# CMD runs it directly, as the image has no shell. Podman 5 cannot read a list here.
+HealthCmd=CMD /app/healthcheck
 HealthInterval=5s
 HealthTimeout=5s
 HealthRetries=3

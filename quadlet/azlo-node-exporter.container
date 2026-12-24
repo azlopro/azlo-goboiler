@@ -5,12 +5,14 @@ StartLimitIntervalSec=0
 [Container]
 Image=docker.io/prom/node-exporter:v1.13.1
 ContainerName=azlo-node-exporter
-Network=azlo-app.network
+Network=azlo-monitor.network
 NetworkAlias=node-exporter
-Exec=--path.procfs=/host/proc --path.sysfs=/host/sys --path.rootfs=/rootfs
+Exec=--path.procfs=/host/proc --path.sysfs=/host/sys --path.rootfs=/rootfs --collector.textfile.directory=/textfile
 Volume=/proc:/host/proc:ro
 Volume=/sys:/host/sys:ro
 Volume=/:/rootfs:ro
+# When the certificate expires, written by scripts/deploy-prod.sh
+Volume=@REPO@/certs/metrics:/textfile:ro
 DropCapability=all
 LogDriver=journald
 NoNewPrivileges=true

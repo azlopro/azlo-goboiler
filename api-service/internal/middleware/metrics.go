@@ -16,6 +16,14 @@ var requestDuration = promauto.NewHistogramVec(prometheus.HistogramOpts{
 	Buckets: prometheus.DefBuckets,
 }, []string{"route", "method", "code"})
 
+// Start these at zero. Prometheus cannot see the first jump of a counter that did
+// not exist before, so the alert for many failed logins would miss an attack.
+func init() {
+	for _, code := range []string{"401", "429"} {
+		requestDuration.WithLabelValues("/auth/login", http.MethodPost, code)
+	}
+}
+
 // Metrics records how long each request took. Labels only hold known values:
 // the route template instead of the path, and "other" for unusual methods, as
 // clients could otherwise create an endless number of metrics.

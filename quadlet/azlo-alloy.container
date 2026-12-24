@@ -9,7 +9,7 @@ StartLimitIntervalSec=0
 # Linux user may read.
 Image=docker.io/grafana/alloy:v1.23.0
 ContainerName=azlo-alloy
-Network=azlo-app.network
+Network=azlo-monitor.network
 Exec=run --storage.path=/data --disable-reporting /etc/alloy/config.alloy
 Volume=@REPO@/alloy/config.alloy:/etc/alloy/config.alloy:ro
 Volume=azlo_alloy_data:/data

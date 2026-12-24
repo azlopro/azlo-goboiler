@@ -10,6 +10,10 @@ import (
 
 func TestRequestMetricsAreExported(t *testing.T) {
 	s := newTestServer(t)
+	// The alert for failed logins needs these before the first one happens
+	start := s.do("GET", "/metrics", "", nil).Body.String()
+	require.Contains(t, start, `http_request_duration_seconds_count{code="401",method="POST",route="/auth/login"}`)
+	require.Contains(t, start, `http_request_duration_seconds_count{code="429",method="POST",route="/auth/login"}`)
 	s.do("GET", "/api/v1/profile", "", nil)
 	s.do("GET", "/no/such/path-1", "", nil)
 	s.do("GET", "/no/such/path-2", "", nil)

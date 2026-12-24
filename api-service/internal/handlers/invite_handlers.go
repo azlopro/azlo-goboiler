@@ -207,7 +207,7 @@ func (h *Handlers) UpdateSettings(w http.ResponseWriter, r *http.Request) {
 		writeError(w, h.app, http.StatusBadRequest, "Invalid request format")
 		return
 	}
-	if err := h.access.SetRegistration(r.Context(), *req.Registration); err != nil {
+	if err := h.access.SetRegistration(r.Context(), viewer(r), *req.Registration); err != nil {
 		h.writeAccessError(w, r, err)
 		return
 	}

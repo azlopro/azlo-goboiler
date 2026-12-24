@@ -236,7 +236,9 @@ func (h *Handlers) DeleteLocation(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	remove := func(ctx context.Context, l models.Location) error { return h.access.DeleteLocation(ctx, l.ID) }
+	remove := func(ctx context.Context, viewerID string, l models.Location) error {
+		return h.access.DeleteLocation(ctx, viewerID, l.ID)
+	}
 	h.finishLocation(w, r, models.Location{ID: id}, remove, "Location deleted")
 }
 
@@ -265,8 +267,8 @@ func (h *Handlers) locationName(w http.ResponseWriter, r *http.Request) (string,
 }
 
 func (h *Handlers) finishLocation(w http.ResponseWriter, r *http.Request, location models.Location,
-	save func(context.Context, models.Location) error, message string) {
-	err := save(r.Context(), location)
+	save func(context.Context, string, models.Location) error, message string) {
+	err := save(r.Context(), viewer(r), location)
 	if errors.Is(err, core.ErrUnknownLocation) {
 		writeError(w, h.app, http.StatusNotFound, "Location not found")
 		return
@@ -282,4 +284,33 @@ func (h *Handlers) finishLocation(w http.ResponseWriter, r *http.Request, locati
 		Str("name", location.Name).
 		Msg(message)
 	writeSuccess(w, h.app, location, message)
+}
+
+// GetActivity lists who did what
+// @Summary      Activity log
+// @Description  Newest first. Needs the superadmin role. Ask for older lines with the last ID as before
+// @Tags         admin
+// @Security     Bearer
+// @Param        before query  int  false  "Only lines older than this ID"
+// @Produce      json
+// @Success      200  {object}  []models.Activity
+// @Router       /api/v1/admin/activity [get]
+func (h *Handlers) GetActivity(w http.ResponseWriter, r *http.Request) {
+	var before int64
+	if text := r.URL.Query().Get("before"); text != "" {
+		var err error
+		if before, err = strconv.ParseInt(text, 10, 64); err != nil || before < 1 {
+			writeError(w, h.app, http.StatusBadRequest, "Invalid position in the list")
+			return
+		}
+	}
+	// One more than a page, to know whether there are older lines
+	const page = 50
+	lines, err := h.access.Activity(r.Context(), before, page+1)
+	if err != nil {
+		h.writeAccessError(w, r, err)
+		return
+	}
+	more := len(lines) > page
+	writeSuccess(w, h.app, map[string]any{"activity": lines[:min(len(lines), page)], "more": more}, "Activity retrieved")
 }

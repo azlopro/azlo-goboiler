@@ -5,7 +5,7 @@ StartLimitIntervalSec=0
 [Container]
 Image=localhost/azlo-tempo:latest
 ContainerName=azlo-tempo
-Network=azlo-app.network
+Network=azlo-monitor.network
 NetworkAlias=tempo
 Exec=-config.file=/etc/tempo/tempo-config.yml
 Volume=@REPO@/tempo/tempo-config.yml:/etc/tempo/tempo-config.yml:ro

@@ -5,8 +5,10 @@ import (
 	"azlo-goboiler/internal/middleware"
 	"azlo-goboiler/internal/models"
 	"azlo-goboiler/internal/validation"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -97,7 +99,6 @@ func (h *Handlers) Register(w http.ResponseWriter, r *http.Request) {
 	h.app.Logger.Info().
 		Str("request_id", requestID).
 		Str("user_id", resp.UserID).
-		Str("username", resp.Username).
 		Msg("User registered successfully")
 
 	writeSuccess(w, h.app, resp, "User registered successfully")
@@ -117,7 +118,9 @@ func (h *Handlers) loginAllowed(r *http.Request, username string) bool {
 	if h.app.Redis == nil {
 		return true
 	}
-	address, account := middleware.ClientNetwork(r), strings.ToLower(username)
+	// Hashed, as the keys show up in traces, and people type their password in the
+	// username field by mistake
+	address, account := middleware.ClientNetwork(r), fmt.Sprintf("%x", sha256.Sum256([]byte(strings.ToLower(username))))
 	allow := func(key string, limit int) bool {
 		return middleware.AllowRedis(r.Context(), h.app, key, limit)
 	}
@@ -164,9 +167,8 @@ func (h *Handlers) Auth(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		h.app.Logger.Warn().
 			Str("request_id", requestID).
-			Str("username", req.Username).
 			Err(err).
-			Msg("Login failed")
+			Msg("Login failed") // Never log the username: people type their password there by mistake
 		writeError(w, h.app, http.StatusUnauthorized, "Invalid credentials")
 		return
 	}
@@ -174,7 +176,6 @@ func (h *Handlers) Auth(w http.ResponseWriter, r *http.Request) {
 	h.app.Logger.Info().
 		Str("request_id", requestID).
 		Str("user_id", resp.User.ID).
-		Str("username", resp.User.Username).
 		Msg("User authenticated successfully")
 
 	setSessionCookie(w, resp)

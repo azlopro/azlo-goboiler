@@ -12,6 +12,7 @@ const ENTRIES = [
   { text: 'Locations', words: 'places sites offices shops rename delete', href: '/locations.html', icon: 'places' },
   { text: 'Add a location', words: 'new create place site', href: '/locations.html#add', icon: 'places' },
   { text: 'Who can create an account', words: 'sign-up signup registration register open closed', href: '/signup.html', icon: 'access' },
+  { text: 'Activity log', words: 'history events audit who did what changes logins', href: '/activity.html', icon: 'activity' },
 ];
 
 export function settingsSearch(pages, admin) {

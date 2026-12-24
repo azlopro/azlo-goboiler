@@ -5,7 +5,7 @@ StartLimitIntervalSec=0
 [Container]
 Image=docker.io/prom/prometheus:v3.17.0
 ContainerName=azlo-prometheus
-Network=azlo-app.network
+Network=azlo-monitor.network
 NetworkAlias=prometheus
 Volume=@REPO@/prometheus/prometheus.prod.yml:/etc/prometheus/prometheus.yml:ro
 Volume=azlo_prometheus_data:/prometheus

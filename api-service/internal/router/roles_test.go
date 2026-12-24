@@ -109,6 +109,7 @@ func TestEachRouteNeedsItsRole(t *testing.T) {
 		{"PATCH", usersPath + user.id, change{"is_active": true}, 200},
 		{"PATCH", usersPath + user.id, change{"role": "user"}, 403},
 		{"GET", "/api/v1/admin/db-stats", nil, 403},
+		{"GET", "/api/v1/admin/activity", nil, 403},
 		{"PATCH", "/api/v1/admin/locations/" + here, change{"name": "Site " + here}, 403},
 		{"POST", "/api/v1/admin/locations", change{"name": uuid.NewString()}, 403},
 		{"DELETE", "/api/v1/admin/locations/" + s.location(), nil, 403},

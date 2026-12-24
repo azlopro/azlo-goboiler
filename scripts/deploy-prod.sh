@@ -4,7 +4,7 @@
 # Run it again after every change, and after renewing the certificate.
 #
 # Missing secrets are generated once and then kept. For alert emails, set
-# GRAFANA_SMTP_USER and GRAFANA_SMTP_PASSWORD the first time.
+# ALERT_EMAIL, GRAFANA_SMTP_USER and GRAFANA_SMTP_PASSWORD the first time.
 set -euo pipefail
 cd "$(dirname "$(realpath "$0")")/.."
 repo=$PWD
@@ -23,6 +23,8 @@ first_port=$(sed -n 's/^ListenStream=.*:\([0-9]*\)$/\1/p' quadlet/azlo-nginx.soc
   echo net.ipv4.ip_unprivileged_port_start=$first_port | sudo tee /etc/sysctl.d/90-azlo.conf && sudo sysctl --system"
 [ "$(loginctl show-user "$USER" -p Linger --value)" = yes ] || fail "the app would stop when you log out. Run once:
   sudo loginctl enable-linger $USER"
+[ "$(podman info -f '{{.Host.OCIRuntime.Name}}')" = crun ] || fail "Podman uses another runtime than crun, which cannot start all containers. Run once:
+  sudo apt install crun"
 [ -d /var/log/journal ] || fail "the system log is not kept on disk, so Grafana would have no logs. Run once:
   sudo mkdir -p /var/log/journal && sudo systemctl restart systemd-journald"
 
@@ -67,8 +69,14 @@ create redis_password "$(openssl rand -hex 32)"
 create grafana_password "$(openssl rand -hex 16)"
 create grafana_smtp_user "${GRAFANA_SMTP_USER:-unset}"
 create grafana_smtp_password "${GRAFANA_SMTP_PASSWORD:-unset}"
+create alert_email "${ALERT_EMAIL:-alerts@example.com}"
 podman secret create --replace azlo_tls_cert certs/cert.pem >/dev/null
 podman secret create --replace azlo_tls_key certs/key.pem >/dev/null
+
+# For the alert about a certificate that expires soon
+mkdir -p certs/metrics
+echo "azlo_certificate_expires_seconds $(date -d "$(openssl x509 -in certs/cert.pem -noout -enddate | cut -d= -f2)" +%s)" > certs/metrics/certificate.prom
+chmod 755 certs/metrics && chmod 644 certs/metrics/certificate.prom
 
 # --- Images. The running containers keep the old ones until they restart. ---
 podman build --pull=newer -t localhost/azlo-api:latest -f api-service/Containerfile api-service
@@ -113,4 +121,11 @@ bad=$({ grep -v 'ActiveState=active' <<<"$(state)"; comm -13 <(echo "$before") <
   See why with: journalctl --user -n 50 -u <name>"
 
 echo "Deployed. Check with: systemctl --user list-units 'azlo-*'"
+if [ "$(podman secret inspect --showsecret -f '{{.SecretData}}' azlo_grafana_smtp_user)" = unset ]; then
+    echo "NOTE: alerts are only shown in Grafana, as no email account is set up. See Alerts in README.md."
+fi
+if ! systemd-analyze cat-config systemd/journald.conf 2>/dev/null | grep -q '^MaxRetentionSec='; then
+    echo "NOTE: the server's own log also holds visitors' addresses, without a time limit. To keep 30 days, run once:"
+    echo "  sudo mkdir -p /etc/systemd/journald.conf.d && printf '[Journal]\nMaxRetentionSec=30day\n' | sudo tee /etc/systemd/journald.conf.d/azlo.conf && sudo systemctl restart systemd-journald"
+fi
 echo "Grafana password for user admin: podman secret inspect --showsecret -f '{{.SecretData}}' azlo_grafana_password"

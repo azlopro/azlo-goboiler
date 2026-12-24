@@ -38,7 +38,7 @@ func Setup(app *config.Application) http.Handler {
 	// Apply global middleware in order of execution
 	router.Use(middleware.Metrics)
 	router.Use(mw.RequestID) // First: Add request ID
-	router.Use(otelmux.Middleware("go-api-service"))
+	router.Use(middleware.WithoutQuery(otelmux.Middleware("go-api-service")))
 	router.Use(mw.Recovery)                  // Second: Catch panics
 	router.Use(mw.Logging)                   // Third: Log requests
 	router.Use(middleware.Security)          // Fourth: Security headers
@@ -109,6 +109,7 @@ func Setup(app *config.Application) http.Handler {
 	admin.Handle("/locations/{id}", super(http.HandlerFunc(h.RenameLocation))).Methods("PATCH")
 	admin.Handle("/locations/{id}", super(http.HandlerFunc(h.DeleteLocation))).Methods("DELETE")
 	admin.Handle("/settings", super(http.HandlerFunc(h.UpdateSettings))).Methods("PATCH")
+	admin.Handle("/activity", super(http.HandlerFunc(h.GetActivity))).Methods("GET")
 	admin.Handle("/db-stats", super(http.HandlerFunc(h.GetDatabaseStats))).Methods("GET")
 
 	// mux skips middleware for requests that match no route, so wrap these here

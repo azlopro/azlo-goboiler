@@ -7,7 +7,7 @@ StartLimitIntervalSec=0
 [Container]
 Image=docker.io/otel/opentelemetry-collector-contrib:0.167.0
 ContainerName=azlo-otel-collector
-Network=azlo-app.network
+Network=azlo-monitor.network
 NetworkAlias=otel-collector
 Exec=--config=/etc/otelcol-contrib/config.yml
 Volume=@REPO@/otel-collector/config.prod.yml:/etc/otelcol-contrib/config.yml:ro

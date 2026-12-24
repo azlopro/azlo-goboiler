@@ -19,6 +19,7 @@ certs/*.key
 certs/*.crt
 certs/*.csr
 certs/*.srl
+certs/metrics/
 # Optional: If you want to force the folder structure but ignore content:
 # certs/*
 # !certs/.gitkeep

@@ -91,7 +91,8 @@ func (mw *Middleware) Logging(next http.Handler) http.Handler {
 		span := trace.SpanFromContext(r.Context())
 		traceID := span.SpanContext().TraceID().String()
 
-		// Log request with detailed information
+		// Never the query (what comes after ? in the address), as it holds what
+		// people search for, such as names and emails
 		logEvent := mw.app.Logger.Info()
 
 		// Add error level for 4xx and 5xx responses
@@ -108,7 +109,6 @@ func (mw *Middleware) Logging(next http.Handler) http.Handler {
 			Str("trace_id", traceID).
 			Str("method", r.Method).
 			Str("path", r.URL.Path).
-			Str("query", r.URL.RawQuery).
 			Int("status", wrapped.statusCode).
 			Dur("duration", duration).
 			Str("ip", getClientIP(r)).
@@ -117,6 +117,29 @@ func (mw *Middleware) Logging(next http.Handler) http.Handler {
 			Int("response_size", wrapped.size).
 			Msg("HTTP request processed")
 	})
+}
+
+type queryKey struct{}
+
+// WithoutQuery hides what comes after ? in the address from a middleware, but not
+// from what comes after it. Tracing would otherwise store what people search for.
+func WithoutQuery(mw func(http.Handler) http.Handler) func(http.Handler) http.Handler {
+	withQuery := func(r *http.Request, query string) *http.Request {
+		u := *r.URL
+		u.RawQuery = query
+		r = r.WithContext(context.WithValue(r.Context(), queryKey{}, r.URL.RawQuery))
+		r.URL = &u
+		return r
+	}
+	return func(next http.Handler) http.Handler {
+		hidden := mw(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			query, _ := r.Context().Value(queryKey{}).(string)
+			next.ServeHTTP(w, withQuery(r, query))
+		}))
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			hidden.ServeHTTP(w, withQuery(r, ""))
+		})
+	}
 }
 
 // --- ENHANCED RECOVERY MIDDLEWARE ---

@@ -148,6 +148,17 @@ type Overview struct {
 	Signups   []Signup `json:"signups"`
 }
 
+// Activity is one line of the activity log. Names are looked up when it is read,
+// so it holds no names or emails itself.
+type Activity struct {
+	ID      int64          `json:"id"`
+	At      time.Time      `json:"at"`
+	Actor   *string        `json:"actor"`  // Who did it. Null for the command line
+	Action  string         `json:"action"` // One of the constants in repository/activity_repo.go
+	Target  *string        `json:"target"` // The user it was done to, if any
+	Details map[string]any `json:"details"`
+}
+
 // Signup counts the new users of one day.
 type Signup struct {
 	Day   string `json:"day"`

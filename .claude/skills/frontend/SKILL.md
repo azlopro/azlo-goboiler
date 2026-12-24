@@ -108,6 +108,9 @@ cards, emoji as icons, decorative badges and filler text.
 **Security:** the server sends a strict content policy that also blocks `innerHTML` and similar in the browser. No inline scripts or `style` attributes in HTML, and nothing
 from other sites. Hiding something in the menu is not protection, so the API must check the role too.
 
+**Private data:** what is searched for or typed never goes in logs, traces or metrics. A new important action gets a line in
+the activity log: `record()` in `api-service/internal/repository/activity_repo.go`, and a sentence in `www/assets/activity.js`.
+
 **Speed:**
 
 - Requests that do not depend on each other start together: use `ahead(path)` before `await start()`.

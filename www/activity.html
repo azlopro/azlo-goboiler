@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Activity</title>
+  <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
+  <link rel="preload" href="/assets/fonts/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="modulepreload" href="/assets/app.js">
+  <link rel="modulepreload" href="/assets/search.js">
+  <script type="module" blocking="render" src="/assets/activity.js"></script>
+</head>
+<body class="settings">
+  <header class="band">
+    <div class="bar"></div>
+    <p class="area">Settings</p>
+  </header>
+  <nav class="side" aria-label="Settings" hidden></nav>
+  <main>
+    <h1><svg class="icon tile" aria-hidden="true"><use href="/assets/icons.svg#activity"></use></svg>Activity</h1>
+    <section class="panel">
+      <div class="tools">
+        <p class="muted">Logins, and changes to users, locations and settings. Lines cannot be edited, and are deleted after a year.</p>
+      </div>
+      <p class="none" id="loading">Loading…</p>
+      <ol class="rows log" hidden></ol>
+      <div class="pager" hidden>
+        <button class="button quiet" type="button" id="more">Show older</button>
+      </div>
+    </section>
+  </main>
+</body>
+</html>
