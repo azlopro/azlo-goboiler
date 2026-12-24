@@ -130,7 +130,7 @@ Ensure you have the following installed:
 
 ```bash
 # 1. Clone the repository
-git clone https://github.com/nibbabob/azlo-goboiler.git
+git clone https://github.com/azlopro/azlo-goboiler.git
 cd azlo-goboiler
 
 # 2. Configure environment
