@@ -135,11 +135,56 @@ func InitializeSchema(db *pgxpool.Pool) error {
 	if _, err := db.Exec(ctx, "ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS session_version INTEGER NOT NULL DEFAULT 0;"); err != nil {
 		return fmt.Errorf("failed to add session_version column: %v", err)
 	}
+	if _, err := db.Exec(ctx, "ALTER TABLE auth.users ADD COLUMN IF NOT EXISTS role VARCHAR(20) NOT NULL DEFAULT 'user';"); err != nil {
+		return fmt.Errorf("failed to add role column: %v", err)
+	}
+
+	// A location cannot be deleted while people belong to it
+	if _, err := db.Exec(ctx, `
+		CREATE TABLE IF NOT EXISTS auth.locations (
+			id UUID PRIMARY KEY,
+			name VARCHAR(100) NOT NULL,
+			created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW()
+		);
+		CREATE UNIQUE INDEX IF NOT EXISTS idx_locations_name ON auth.locations (lower(name));
+		CREATE TABLE IF NOT EXISTS auth.user_locations (
+			user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+			location_id UUID NOT NULL REFERENCES auth.locations(id) ON DELETE RESTRICT,
+			PRIMARY KEY (user_id, location_id)
+		);
+		CREATE INDEX IF NOT EXISTS idx_user_locations_location ON auth.user_locations (location_id);`); err != nil {
+		return fmt.Errorf("failed to create location tables: %v", err)
+	}
+
+	// Invites die with the person who made them. The settings table has one row,
+	// once a superadmin has changed something.
+	if _, err := db.Exec(ctx, `
+		CREATE TABLE IF NOT EXISTS auth.invites (
+			id UUID PRIMARY KEY,
+			token_hash BYTEA UNIQUE NOT NULL,
+			email VARCHAR(100) NOT NULL,
+			role VARCHAR(20) NOT NULL,
+			created_by UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+			created_at TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT NOW(),
+			expires_at TIMESTAMP WITH TIME ZONE NOT NULL
+		);
+		CREATE TABLE IF NOT EXISTS auth.invite_locations (
+			invite_id UUID NOT NULL REFERENCES auth.invites(id) ON DELETE CASCADE,
+			location_id UUID NOT NULL REFERENCES auth.locations(id) ON DELETE CASCADE,
+			PRIMARY KEY (invite_id, location_id)
+		);
+		CREATE TABLE IF NOT EXISTS auth.settings (
+			one BOOLEAN PRIMARY KEY DEFAULT true CHECK (one),
+			registration BOOLEAN NOT NULL
+		);`); err != nil {
+		return fmt.Errorf("failed to create invite and settings tables: %v", err)
+	}
 
 	// Create indexes for users table
 	userIndexes := []string{
 		"CREATE INDEX IF NOT EXISTS idx_users_email ON auth.users(email);",
 		"CREATE INDEX IF NOT EXISTS idx_users_username ON auth.users(username);",
+		"CREATE INDEX IF NOT EXISTS idx_users_created ON auth.users(created_at DESC, id);", // The order of the user list
 	}
 	for _, indexSQL := range userIndexes {
 		if _, err := db.Exec(ctx, indexSQL); err != nil {

@@ -32,6 +32,8 @@ func testApp(t *testing.T) *config.Application {
 	}
 }
 
+func (activeSessions) Role(context.Context, string) (string, error) { return "user", nil }
+
 func TestAllowRedisCountsRequestsInTheSameSecond(t *testing.T) {
 	app := testApp(t)
 	allowed := 0

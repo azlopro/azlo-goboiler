@@ -1,16 +1,118 @@
 basePath: /
 definitions:
+  models.AcceptInviteRequest:
+    properties:
+      password:
+        minLength: 8
+        type: string
+      token:
+        type: string
+      username:
+        maxLength: 50
+        minLength: 3
+        type: string
+    required:
+    - password
+    - token
+    - username
+    type: object
   models.ChangePasswordRequest:
     properties:
       current_password:
         type: string
       new_password:
-        maxLength: 128
         minLength: 8
         type: string
     required:
     - current_password
     - new_password
+    type: object
+  models.Invite:
+    properties:
+      email:
+        type: string
+      expires_at:
+        type: string
+      id:
+        type: string
+      locations:
+        items:
+          $ref: '#/definitions/models.Location'
+        type: array
+      role:
+        type: string
+    type: object
+  models.InviteRequest:
+    properties:
+      email:
+        maxLength: 100
+        type: string
+      location_ids:
+        items:
+          type: string
+        type: array
+      role:
+        description: RoleUser if empty
+        type: string
+    required:
+    - email
+    type: object
+  models.Location:
+    properties:
+      id:
+        type: string
+      name:
+        type: string
+    type: object
+  models.LocationRequest:
+    properties:
+      name:
+        type: string
+    type: object
+  models.LocationSummary:
+    properties:
+      admins:
+        type: integer
+      id:
+        type: string
+      name:
+        type: string
+      users:
+        type: integer
+    type: object
+  models.NewInvite:
+    properties:
+      expires_at:
+        type: string
+      id:
+        type: string
+      token:
+        type: string
+    type: object
+  models.OpenInviteRequest:
+    properties:
+      token:
+        type: string
+    type: object
+  models.Overview:
+    properties:
+      active:
+        description: Not deactivated
+        type: integer
+      admins:
+        description: Including superadmins
+        type: integer
+      locations:
+        type: integer
+      recent:
+        description: Logged in during the last 7 days
+        type: integer
+      signups:
+        items:
+          $ref: '#/definitions/models.Signup'
+        type: array
+      total:
+        type: integer
     type: object
   models.RegisterRequest:
     properties:
@@ -18,7 +120,6 @@ definitions:
         maxLength: 100
         type: string
       password:
-        maxLength: 128
         minLength: 8
         type: string
       username:
@@ -39,6 +140,30 @@ definitions:
       username:
         type: string
     type: object
+  models.SettingsRequest:
+    properties:
+      registration:
+        description: Whether anyone may create an account
+        type: boolean
+    type: object
+  models.Signup:
+    properties:
+      count:
+        type: integer
+      day:
+        type: string
+    type: object
+  models.UpdateAccessRequest:
+    properties:
+      is_active:
+        type: boolean
+      location_ids:
+        items:
+          type: string
+        type: array
+      role:
+        type: string
+    type: object
   models.UpdateUserRequest:
     properties:
       email:
@@ -53,6 +178,8 @@ definitions:
     properties:
       created_at:
         type: string
+      elsewhere:
+        type: boolean
       email:
         type: string
       id:
@@ -61,17 +188,17 @@ definitions:
         type: boolean
       last_login:
         type: string
+      locations:
+        description: Locations holds only those the viewer may see. Elsewhere means
+          there are more.
+        items:
+          $ref: '#/definitions/models.Location'
+        type: array
+      role:
+        type: string
       updated_at:
         type: string
       username:
-        type: string
-    type: object
-  models.UserPreferences:
-    properties:
-      email_enabled:
-        type: boolean
-      frequency:
-        description: e.g., "immediate", "daily"
         type: string
     type: object
 host: localhost
@@ -102,6 +229,314 @@ paths:
       security:
       - Bearer: []
       summary: Database Statistics
+      tags:
+      - admin
+  /api/v1/admin/invites:
+    get:
+      description: Admins see invites for employees at their own locations, superadmins
+        see all
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/models.Invite'
+            type: array
+      security:
+      - Bearer: []
+      summary: List pending invites
+      tags:
+      - admin
+    post:
+      consumes:
+      - application/json
+      description: Returns a token that works once, for 7 days, and is shown only
+        here. No email is sent. Admins can invite employees to their own locations
+      parameters:
+      - description: Who to invite
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/models.InviteRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.NewInvite'
+        "403":
+          description: Not allowed
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "409":
+          description: The email already has an account
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - Bearer: []
+      summary: Invite someone
+      tags:
+      - admin
+  /api/v1/admin/invites/{id}:
+    delete:
+      parameters:
+      - description: Invite ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: invite_id
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: No such pending invite
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - Bearer: []
+      summary: Cancel an invite
+      tags:
+      - admin
+  /api/v1/admin/locations:
+    get:
+      description: Admins see their own locations, superadmins see all
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/models.LocationSummary'
+            type: array
+      security:
+      - Bearer: []
+      summary: List locations
+      tags:
+      - admin
+    post:
+      consumes:
+      - application/json
+      description: Needs the superadmin role
+      parameters:
+      - description: Name
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/models.LocationRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.Location'
+        "409":
+          description: The name is taken
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - Bearer: []
+      summary: Create a location
+      tags:
+      - admin
+  /api/v1/admin/locations/{id}:
+    delete:
+      description: Only works when nobody belongs to it. Needs the superadmin role
+      parameters:
+      - description: Location ID
+        in: path
+        name: id
+        required: true
+        type: string
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.Location'
+        "409":
+          description: People still belong to it
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - Bearer: []
+      summary: Delete a location
+      tags:
+      - admin
+    patch:
+      consumes:
+      - application/json
+      description: Needs the superadmin role
+      parameters:
+      - description: Location ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: Name
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/models.LocationRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.Location'
+      security:
+      - Bearer: []
+      summary: Rename a location
+      tags:
+      - admin
+  /api/v1/admin/overview:
+    get:
+      description: Totals, and new users per day for the last 30 days
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/models.Overview'
+      security:
+      - Bearer: []
+      summary: User figures
+      tags:
+      - admin
+  /api/v1/admin/settings:
+    patch:
+      consumes:
+      - application/json
+      description: Needs the superadmin role
+      parameters:
+      - description: Settings
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/models.SettingsRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            additionalProperties:
+              type: boolean
+            type: object
+      security:
+      - Bearer: []
+      summary: Change settings
+      tags:
+      - admin
+  /api/v1/admin/users:
+    get:
+      description: Admins see users at their own locations, superadmins see everyone
+      parameters:
+      - description: Part of a username or email
+        in: query
+        name: q
+        type: string
+      - description: Location ID, or none for users without a location
+        in: query
+        name: location
+        type: string
+      - description: Page number
+        in: query
+        name: page
+        type: integer
+      - description: Items per page, at most 100
+        in: query
+        name: limit
+        type: integer
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            items:
+              $ref: '#/definitions/models.User'
+            type: array
+      security:
+      - Bearer: []
+      summary: List users
+      tags:
+      - admin
+  /api/v1/admin/users/{id}:
+    patch:
+      consumes:
+      - application/json
+      description: Admins can change employees at their own locations, but not roles.
+        The last superadmin cannot be removed
+      parameters:
+      - description: User ID
+        in: path
+        name: id
+        required: true
+        type: string
+      - description: What to change
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/models.UpdateAccessRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: user_id
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Not allowed
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: User not found
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "409":
+          description: This is the last superadmin
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      security:
+      - Bearer: []
+      summary: Change a user's access
       tags:
       - admin
   /api/v1/password:
@@ -135,56 +570,6 @@ paths:
       summary: Change user password
       tags:
       - profile
-  /api/v1/preferences:
-    get:
-      description: Retrieves current logged-in user preferences
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/models.UserPreferences'
-      security:
-      - Bearer: []
-      summary: Get user preferences
-      tags:
-      - preferences
-    put:
-      consumes:
-      - application/json
-      description: Allows the user to set email notification status and digest frequency
-      parameters:
-      - description: Preference Settings
-        in: body
-        name: request
-        required: true
-        schema:
-          $ref: '#/definitions/models.UserPreferences'
-      produces:
-      - application/json
-      responses:
-        "200":
-          description: OK
-          schema:
-            $ref: '#/definitions/models.UserPreferences'
-        "400":
-          description: Invalid request
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-        "500":
-          description: Server error
-          schema:
-            additionalProperties:
-              type: string
-            type: object
-      security:
-      - Bearer: []
-      summary: Update user preferences
-      tags:
-      - preferences
   /api/v1/profile:
     get:
       description: Retrieves detailed profile information for the authenticated user
@@ -241,32 +626,88 @@ paths:
       summary: Test protected endpoint
       tags:
       - profile
-  /api/v1/users:
-    get:
-      description: Get a paginated list of active users (Admin utility)
+  /auth/invite:
+    post:
+      consumes:
+      - application/json
+      description: A POST, so the token stays out of logs and browser history
       parameters:
-      - description: Page number
-        in: query
-        name: page
-        type: integer
-      - description: Items per page
-        in: query
-        name: limit
-        type: integer
+      - description: Token
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/models.OpenInviteRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: email
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Used, cancelled or expired
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Look up an invite
+      tags:
+      - auth
+  /auth/invite/accept:
+    post:
+      consumes:
+      - application/json
+      description: Works when registration is closed too. The email, role and locations
+        come from the invite
+      parameters:
+      - description: Token and new login
+        in: body
+        name: request
+        required: true
+        schema:
+          $ref: '#/definitions/models.AcceptInviteRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: user_id
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "404":
+          description: Used, cancelled or expired
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "409":
+          description: Username taken
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+      summary: Accept an invite
+      tags:
+      - auth
+  /auth/options:
+    get:
+      description: Reports whether new users can register themselves
       produces:
       - application/json
       responses:
         "200":
           description: OK
           schema:
-            items:
-              $ref: '#/definitions/models.User'
-            type: array
-      security:
-      - Bearer: []
-      summary: List users
+            additionalProperties:
+              type: boolean
+            type: object
+      summary: Login page options
       tags:
-      - admin
+      - auth
   /auth/register:
     post:
       consumes:
@@ -288,6 +729,12 @@ paths:
             $ref: '#/definitions/models.RegisterResponse'
         "400":
           description: Invalid request
+          schema:
+            additionalProperties:
+              type: string
+            type: object
+        "403":
+          description: Registration is closed
           schema:
             additionalProperties:
               type: string

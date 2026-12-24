@@ -15,6 +15,7 @@ import (
 
 	"azlo-goboiler/internal/config"
 	"azlo-goboiler/internal/database"
+	"azlo-goboiler/internal/repository"
 	"azlo-goboiler/internal/router"
 	"azlo-goboiler/internal/telemetry"
 
@@ -148,11 +149,20 @@ func main() {
 		logger.Fatal().Err(err).Msg("Failed to initialize database schema")
 	}
 
+	// "main make-superadmin <username>" gives a registered user that role
+	if len(os.Args) > 1 {
+		if err := runCommand(db, os.Args[1:]); err != nil {
+			logger.Fatal().Err(err).Msg("Command failed")
+		}
+		return
+	}
+
 	// Seed default user in development
 	database.SeedDefaultUser(app)
 
 	// Start database connection monitoring
 	database.StartConnectionMonitoring(db)
+	database.RegisterMetrics(db)
 
 	// Redis Connection with retry logic
 	var redisClient *redis.Client
@@ -235,6 +245,19 @@ func main() {
 	}
 
 	logger.Info().Msg("Server stopped gracefully")
+}
+
+func runCommand(db *pgxpool.Pool, args []string) error {
+	if len(args) != 2 || args[0] != "make-superadmin" {
+		return errors.New("usage: main make-superadmin <username>")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := repository.NewAccessRepository(db).MakeSuperadmin(ctx, args[1]); err != nil {
+		return err
+	}
+	fmt.Println(args[1], "is now superadmin")
+	return nil
 }
 
 // initLogger initializes the global logger

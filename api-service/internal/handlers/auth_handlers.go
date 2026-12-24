@@ -12,6 +12,22 @@ import (
 	"time"
 )
 
+// AuthOptions tells the login page what it can offer
+// @Summary      Login page options
+// @Description  Reports whether new users can register themselves
+// @Tags         auth
+// @Produce      json
+// @Success      200  {object}  map[string]bool
+// @Router       /auth/options [get]
+func (h *Handlers) AuthOptions(w http.ResponseWriter, r *http.Request) {
+	open, err := h.access.RegistrationOpen(r.Context(), h.app.Config.AllowRegistration)
+	if err != nil {
+		h.writeAccessError(w, r, err)
+		return
+	}
+	writeSuccess(w, h.app, map[string]bool{"registration": open}, "Options retrieved")
+}
+
 // Register godoc
 // @Summary      Register a new user
 // @Description  Creates a new user account with username, email, and password
@@ -21,11 +37,26 @@ import (
 // @Param        request body models.RegisterRequest true "Registration Info"
 // @Success      200  {object}  models.RegisterResponse
 // @Failure      400  {object}  map[string]string "Invalid request"
+// @Failure      403  {object}  map[string]string "Registration is closed"
 // @Failure      409  {object}  map[string]string "User already exists"
 // @Failure      500  {object}  map[string]string "Internal server error"
 // @Router       /auth/register [post]
 func (h *Handlers) Register(w http.ResponseWriter, r *http.Request) {
 	requestID := getRequestID(r.Context())
+
+	open, err := h.access.RegistrationOpen(r.Context(), h.app.Config.AllowRegistration)
+	if err != nil {
+		h.writeAccessError(w, r, err)
+		return
+	}
+	if !open {
+		writeError(w, h.app, http.StatusForbidden, "Registration is closed")
+		return
+	}
+	if !middleware.AllowRedis(r.Context(), h.app, "register:"+middleware.ClientNetwork(r), registrationsPerMinute) {
+		writeError(w, h.app, http.StatusTooManyRequests, "Too many new accounts, try again in a minute")
+		return
+	}
 
 	var req models.RegisterRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -72,8 +103,28 @@ func (h *Handlers) Register(w http.ResponseWriter, r *http.Request) {
 	writeSuccess(w, h.app, resp, "User registered successfully")
 }
 
-// loginAttemptsPerMinute limits password guessing against a single account.
-const loginAttemptsPerMinute = 10
+// Login attempts allowed per minute
+const (
+	loginAttemptsPerMinute        = 10  // One address against one account
+	loginAttemptsPerMinuteAddress = 30  // One address against all accounts
+	loginAttemptsPerMinuteAccount = 100 // All addresses against one account
+	registrationsPerMinute        = 30  // One address. Hashing passwords is slow on purpose.
+)
+
+// loginAllowed limits password guessing. Attempts stopped by an address limit do
+// not count against the account, so one stranger cannot lock its owner out.
+func (h *Handlers) loginAllowed(r *http.Request, username string) bool {
+	if h.app.Redis == nil {
+		return true
+	}
+	address, account := middleware.ClientNetwork(r), strings.ToLower(username)
+	allow := func(key string, limit int) bool {
+		return middleware.AllowRedis(r.Context(), h.app, key, limit)
+	}
+	return allow("login-address:"+address, loginAttemptsPerMinuteAddress) &&
+		allow("login:"+address+":"+account, loginAttemptsPerMinute) &&
+		allow("login-account:"+account, loginAttemptsPerMinuteAccount)
+}
 
 // Auth handles user authentication via the Service layer
 func (h *Handlers) Auth(w http.ResponseWriter, r *http.Request) {
@@ -89,6 +140,10 @@ func (h *Handlers) Auth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// Phone keyboards often add a space. Trimming first also gives every
+	// spelling the same login limit.
+	req.Username = strings.TrimSpace(req.Username)
+
 	// Validate input
 	if err := validation.ValidateStruct(&req); err != nil {
 		h.app.Logger.Warn().
@@ -99,8 +154,7 @@ func (h *Handlers) Auth(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if h.app.Redis != nil && !middleware.AllowRedis(r.Context(), h.app,
-		"login:"+strings.ToLower(req.Username), loginAttemptsPerMinute) {
+	if !h.loginAllowed(r, req.Username) {
 		writeError(w, h.app, http.StatusTooManyRequests, "Too many login attempts, try again in a minute")
 		return
 	}

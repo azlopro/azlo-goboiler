@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
-	"strconv"
 	"time"
 
 	"go.opentelemetry.io/otel"
@@ -50,33 +49,6 @@ func (h *Handlers) Protected(w http.ResponseWriter, r *http.Request) {
 		"access_time": time.Now().UTC(),
 	}
 	writeSuccess(w, h.app, data, "Access granted")
-}
-
-// GetUsers retrieves paginated list of users
-// @Summary      List users
-// @Description  Get a paginated list of active users (Admin utility)
-// @Tags         admin
-// @Security     Bearer
-// @Param        page  query     int  false  "Page number"
-// @Param        limit query     int  false  "Items per page"
-// @Produce      json
-// @Success      200  {object}  []models.User
-// @Router       /api/v1/users [get]
-func (h *Handlers) GetUsers(w http.ResponseWriter, r *http.Request) {
-	page, _ := strconv.Atoi(r.URL.Query().Get("page"))
-	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-
-	users, meta, err := h.service.GetUsers(r.Context(), page, limit)
-	if err != nil {
-		h.app.Logger.Error().Err(err).Msg("Failed to fetch users")
-		writeError(w, h.app, http.StatusInternalServerError, "Failed to fetch users")
-		return
-	}
-
-	writeSuccess(w, h.app, map[string]interface{}{
-		"users":      users,
-		"pagination": meta,
-	}, "Users retrieved successfully")
 }
 
 // GetProfile handles GET /api/v1/profile

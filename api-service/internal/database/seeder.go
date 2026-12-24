@@ -12,7 +12,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-// SeedDefaultUser creates a default user for development environments.
+// SeedDefaultUser creates a default superadmin for development environments.
 func SeedDefaultUser(app *config.Application) {
 	// Only seed in development environment
 	if !app.Config.IsDevelopment() {
@@ -53,8 +53,8 @@ func SeedDefaultUser(app *config.Application) {
 	now := time.Now()
 
 	_, err = app.DB.Exec(ctx, `
-		INSERT INTO auth.users (id, username, email, password_hash, created_at, updated_at, is_active)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+		INSERT INTO auth.users (id, username, email, password_hash, created_at, updated_at, is_active, role)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, 'superadmin')`,
 		userID, app.Config.DefaultUserUsername, "defaultuser@example.com", string(hashedPassword), now, now, true)
 
 	if err != nil {

@@ -43,7 +43,7 @@ func (s *UserService) Register(ctx context.Context, req models.RegisterRequest) 
 
 	newUser := &models.User{
 		ID: uuid.New().String(), Username: req.Username, Email: req.Email,
-		PasswordHash: string(hashedPassword), IsActive: true, CreatedAt: time.Now(), UpdatedAt: time.Now(),
+		PasswordHash: string(hashedPassword), Role: models.RoleUser, IsActive: true, CreatedAt: time.Now(), UpdatedAt: time.Now(),
 	}
 
 	if err := s.repo.Create(ctx, newUser); err != nil {
@@ -86,7 +86,7 @@ func (s *UserService) issueSession(user *models.User) (*models.LoginResponse, er
 
 	return &models.LoginResponse{
 		Token: tokenString, ExpiresAt: expirationTime.Unix(),
-		User: models.UserSummary{ID: user.ID, Username: user.Username, Email: user.Email},
+		User: models.UserSummary{ID: user.ID, Username: user.Username, Email: user.Email, Role: user.Role},
 	}, nil
 }
 
@@ -98,7 +98,12 @@ func (s *UserService) SessionValid(ctx context.Context, userID string, version i
 // --- User Management Methods ---
 
 func (s *UserService) GetProfile(ctx context.Context, userID string) (*models.User, error) {
-	return s.repo.GetByID(ctx, userID)
+	user, err := s.repo.GetByID(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+	user.Locations, err = s.repo.Locations(ctx, userID)
+	return user, err
 }
 
 func (s *UserService) UpdateProfile(ctx context.Context, userID string, req models.UpdateUserRequest) error {
@@ -143,35 +148,6 @@ func (s *UserService) ChangePassword(ctx context.Context, userID string, req mod
 	return s.issueSession(user)
 }
 
-func (s *UserService) GetUsers(ctx context.Context, page, limit int) ([]models.User, *models.PaginationMetadata, error) {
-	if page < 1 {
-		page = 1
-	}
-	if limit < 1 || limit > 100 {
-		limit = 10
-	}
-	offset := (page - 1) * limit
-
-	users, err := s.repo.List(ctx, limit, offset)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	totalCount, err := s.repo.Count(ctx)
-	if err != nil {
-		return nil, nil, err
-	}
-
-	totalPages := (totalCount + limit - 1) / limit
-
-	meta := &models.PaginationMetadata{
-		Page:       page,
-		Limit:      limit,
-		TotalCount: totalCount,
-		TotalPages: totalPages,
-		HasNext:    page < totalPages,
-		HasPrev:    page > 1,
-	}
-
-	return users, meta, nil
+func (s *UserService) Role(ctx context.Context, userID string) (string, error) {
+	return s.repo.Role(ctx, userID)
 }

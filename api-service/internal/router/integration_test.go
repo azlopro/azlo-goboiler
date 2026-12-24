@@ -52,7 +52,7 @@ func newTestServer(t *testing.T) *testServer {
 		DB: db, Redis: client, Logger: zerolog.Nop(),
 		Config: config.Config{
 			App_Env: "production", App_Secret: strings.Repeat("s", 32),
-			RateLimit: 1000, JWTExpirationHours: 1,
+			RateLimit: 1000, AllowRegistration: true, JWTExpirationHours: 1,
 		},
 	}
 	return &testServer{t: t, app: app, handler: Setup(app)}
@@ -89,6 +89,17 @@ func (s *testServer) register() (id, username string) {
 
 func (s *testServer) login(username, password string) *httptest.ResponseRecorder {
 	return s.do("POST", "/auth/login", "", map[string]string{"username": username, "password": password})
+}
+
+func (s *testServer) loginFrom(ip, username, password string) int {
+	s.t.Helper()
+	b, err := json.Marshal(map[string]string{"username": username, "password": password})
+	require.NoError(s.t, err)
+	r := httptest.NewRequest("POST", "/auth/login", strings.NewReader(string(b)))
+	r.Header.Set("X-Real-IP", ip) // Set by nginx in production
+	w := httptest.NewRecorder()
+	s.handler.ServeHTTP(w, r)
+	return w.Code
 }
 
 func (s *testServer) profileStatus(session string) int {

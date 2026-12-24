@@ -27,6 +27,7 @@ type dbUser struct {
 	Username     string     `db:"username"`
 	Email        string     `db:"email"`
 	PasswordHash string     `db:"password_hash"`
+	Role         string     `db:"role"`
 	IsActive     bool       `db:"is_active"`
 	CreatedAt    time.Time  `db:"created_at"`
 	UpdatedAt    time.Time  `db:"updated_at"`
@@ -40,6 +41,7 @@ func (dbu *dbUser) toDomain() *models.User {
 		Username:     dbu.Username,
 		Email:        dbu.Email,
 		PasswordHash: dbu.PasswordHash,
+		Role:         dbu.Role,
 		IsActive:     dbu.IsActive,
 		CreatedAt:    dbu.CreatedAt,
 		UpdatedAt:    dbu.UpdatedAt,
@@ -60,22 +62,22 @@ func mapUniqueViolation(err error) error {
 
 func (r *PostgresUserRepository) Create(ctx context.Context, user *models.User) error {
 	query := `
-		INSERT INTO auth.users (id, username, email, password_hash, created_at, updated_at, is_active) 
-		VALUES ($1, $2, $3, $4, $5, $6, $7)`
+		INSERT INTO auth.users (id, username, email, password_hash, created_at, updated_at, is_active, role)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`
 	_, err := r.db.Exec(ctx, query,
-		user.ID, user.Username, user.Email, user.PasswordHash, user.CreatedAt, user.UpdatedAt, user.IsActive)
+		user.ID, user.Username, user.Email, user.PasswordHash, user.CreatedAt, user.UpdatedAt, user.IsActive, user.Role)
 	return mapUniqueViolation(err)
 }
 
 func (r *PostgresUserRepository) GetByID(ctx context.Context, id string) (*models.User, error) {
 	var dbu dbUser // Map into internal DB-tagged struct first
 	query := `
-		SELECT id, username, email, password_hash, is_active, created_at, updated_at, last_login 
+		SELECT id, username, email, password_hash, role, is_active, created_at, updated_at, last_login
 		FROM auth.users WHERE id = $1 AND is_active = true`
 
 	err := r.db.QueryRow(ctx, query, id).Scan(
 		&dbu.ID, &dbu.Username, &dbu.Email, &dbu.PasswordHash,
-		&dbu.IsActive, &dbu.CreatedAt, &dbu.UpdatedAt, &dbu.LastLogin)
+		&dbu.Role, &dbu.IsActive, &dbu.CreatedAt, &dbu.UpdatedAt, &dbu.LastLogin)
 
 	if err != nil {
 		return nil, err
@@ -87,11 +89,11 @@ func (r *PostgresUserRepository) GetByID(ctx context.Context, id string) (*model
 func (r *PostgresUserRepository) GetByEmailOrUsername(ctx context.Context, email, username string) (*models.User, error) {
 	var user models.User
 	query := `
-		SELECT id, username, email, password_hash, is_active, created_at, updated_at, session_version 
+		SELECT id, username, email, password_hash, role, is_active, created_at, updated_at, session_version
 		FROM auth.users WHERE (username = $1 OR email = $2) AND is_active = true`
 	err := r.db.QueryRow(ctx, query, username, email).Scan(
 		&user.ID, &user.Username, &user.Email, &user.PasswordHash,
-		&user.IsActive, &user.CreatedAt, &user.UpdatedAt, &user.SessionVersion)
+		&user.Role, &user.IsActive, &user.CreatedAt, &user.UpdatedAt, &user.SessionVersion)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, nil
@@ -136,30 +138,19 @@ func (r *PostgresUserRepository) UpdateLastLogin(ctx context.Context, userID str
 	return err
 }
 
-func (r *PostgresUserRepository) List(ctx context.Context, limit, offset int) ([]models.User, error) {
-	query := `
-		SELECT id, username, email, created_at, last_login 
-		FROM auth.users WHERE is_active = true 
-		ORDER BY created_at DESC LIMIT $1 OFFSET $2`
-	rows, err := r.db.Query(ctx, query, limit, offset)
+// Locations lists where a user works, by name.
+func (r *PostgresUserRepository) Locations(ctx context.Context, userID string) ([]models.Location, error) {
+	rows, err := r.db.Query(ctx, `
+		SELECT l.id, l.name FROM auth.user_locations ul JOIN auth.locations l ON l.id = ul.location_id
+		WHERE ul.user_id = $1 ORDER BY lower(l.name)`, userID)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-
-	var users []models.User
-	for rows.Next() {
-		var user models.User
-		if err := rows.Scan(&user.ID, &user.Username, &user.Email, &user.CreatedAt, &user.LastLogin); err != nil {
-			return nil, err
-		}
-		users = append(users, user)
-	}
-	return users, nil
+	return pgx.CollectRows(rows, pgx.RowToStructByPos[models.Location])
 }
 
-func (r *PostgresUserRepository) Count(ctx context.Context) (int, error) {
-	var count int
-	err := r.db.QueryRow(ctx, "SELECT COUNT(*) FROM auth.users WHERE is_active = true").Scan(&count)
-	return count, err
+func (r *PostgresUserRepository) Role(ctx context.Context, userID string) (string, error) {
+	var role string
+	err := r.db.QueryRow(ctx, "SELECT role FROM auth.users WHERE id = $1 AND is_active = true", userID).Scan(&role)
+	return role, err
 }

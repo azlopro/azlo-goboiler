@@ -55,14 +55,14 @@ func (m *MockUserRepository) UpdateLastLogin(ctx context.Context, userID string)
 	return m.Called(ctx, userID).Error(0)
 }
 
-func (m *MockUserRepository) List(ctx context.Context, limit, offset int) ([]models.User, error) {
-	args := m.Called(ctx, limit, offset)
-	return args.Get(0).([]models.User), args.Error(1)
+func (m *MockUserRepository) Role(ctx context.Context, userID string) (string, error) {
+	args := m.Called(ctx, userID)
+	return args.String(0), args.Error(1)
 }
 
-func (m *MockUserRepository) Count(ctx context.Context) (int, error) {
-	args := m.Called(ctx)
-	return args.Int(0), args.Error(1)
+func (m *MockUserRepository) Locations(ctx context.Context, userID string) ([]models.Location, error) {
+	args := m.Called(ctx, userID)
+	return args.Get(0).([]models.Location), args.Error(1)
 }
 
 func (m *MockUserRepository) GetPreferences(ctx context.Context, userID string) (*models.UserPreferences, error) {

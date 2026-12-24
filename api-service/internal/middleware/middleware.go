@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"regexp"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -23,9 +24,10 @@ import (
 	"golang.org/x/time/rate"
 )
 
-// SessionChecker reports whether a token's session is still valid.
+// SessionChecker looks up what a logged-in user may do right now.
 type SessionChecker interface {
 	SessionValid(ctx context.Context, userID string, version int) (bool, error)
+	Role(ctx context.Context, userID string) (string, error)
 }
 
 type Middleware struct {
@@ -236,6 +238,30 @@ func (mw *Middleware) JWT(next http.Handler) http.Handler {
 	})
 }
 
+// RequireRole lets only users with one of the given roles through. Use it after
+// JWT. The role is read from the database each time, so changes work at once.
+func (mw *Middleware) RequireRole(roles ...string) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			requestID := getRequestID(r.Context())
+			userID, _ := r.Context().Value(config.UserIDKey).(string)
+			role, err := mw.sessions.Role(r.Context(), userID)
+			if err != nil {
+				mw.app.Logger.Error().Str("request_id", requestID).Err(err).Msg("Role check failed")
+				writeJSONError(w, http.StatusServiceUnavailable, "Service temporarily unavailable", requestID)
+				return
+			}
+			if !slices.Contains(roles, role) {
+				mw.app.Logger.Warn().Str("request_id", requestID).Str("user_id", userID).
+					Str("path", r.URL.Path).Msg("User lacks the role for this route")
+				writeJSONError(w, http.StatusForbidden, "You do not have access to this", requestID)
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
 // --- REDIS-BASED RATE LIMITER ---
 
 // AllowRedis counts one hit against key and reports whether it is within limit
@@ -320,9 +346,9 @@ func (mw *Middleware) RateLimit(next http.Handler) http.Handler {
 
 		var allowed bool
 		if memoryLimiter == nil {
-			allowed = AllowRedis(r.Context(), mw.app, "ip:"+ip, mw.app.Config.RateLimit)
+			allowed = AllowRedis(r.Context(), mw.app, "ip:"+ClientNetwork(r), mw.app.Config.RateLimit)
 		} else {
-			allowed = memoryLimiter.getLimiter(ip).Allow()
+			allowed = memoryLimiter.getLimiter(ClientNetwork(r)).Allow()
 		}
 
 		if !allowed {
@@ -345,25 +371,39 @@ func Security(next http.Handler) http.Handler {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("Cache-Control", "no-store") // Responses can hold personal data
-		w.Header().Set("X-XSS-Protection", "1; mode=block")
 		w.Header().Set("Strict-Transport-Security", "max-age=63072000; includeSubDomains; preload")
 		w.Header().Set("Referrer-Policy", "strict-origin-when-cross-origin")
 		w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
 		w.Header().Set("Server", "")
 
 		// --- DYNAMIC CONTENT SECURITY POLICY ---
-		// Default Strict Policy (For API and App) - Blocks inline scripts
-		csp := "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; font-src 'self' https://fonts.gstatic.com https://cdn.jsdelivr.net; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'"
+		// The API only returns data, so nothing may load. nginx sets the policy for pages.
+		csp := "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 
 		// Relaxed Policy (ONLY for Swagger UI) - Allows inline scripts
 		if strings.HasPrefix(r.URL.Path, "/swagger/") {
-			csp = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdn.jsdelivr.net; font-src 'self' https://fonts.gstatic.com https://cdn.jsdelivr.net; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'"
+			csp = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'"
 		}
 
 		w.Header().Set("Content-Security-Policy", csp)
 
 		next.ServeHTTP(w, r)
 	})
+}
+
+// SameOrigin refuses changes requested by pages on other websites. The session
+// cookie is not sent from those, except from other subdomains of the same domain.
+func (mw *Middleware) SameOrigin() func(http.Handler) http.Handler {
+	protection := http.NewCrossOriginProtection()
+	for _, origin := range mw.app.Config.CORS_Allowed_Origins {
+		if err := protection.AddTrustedOrigin(origin); err != nil {
+			mw.app.Logger.Warn().Err(err).Str("origin", origin).Msg("Ignoring this allowed origin for changes")
+		}
+	}
+	protection.SetDenyHandler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		writeJSONError(w, http.StatusForbidden, "Requests from other websites are not allowed", getRequestID(r.Context()))
+	}))
+	return protection.Handler
 }
 
 // --- TIMEOUT MIDDLEWARE ---
@@ -409,6 +449,16 @@ func getClientIP(r *http.Request) string {
 		return host
 	}
 	return r.RemoteAddr
+}
+
+// ClientNetwork returns the client address for use in rate limits. IPv6 clients
+// are grouped by /64, as one customer can normally use every address in it.
+func ClientNetwork(r *http.Request) string {
+	ip := net.ParseIP(getClientIP(r))
+	if ip == nil || ip.To4() != nil {
+		return getClientIP(r)
+	}
+	return ip.Mask(net.CIDRMask(64, 128)).String()
 }
 
 func writeJSONError(w http.ResponseWriter, status int, message, requestID string) {

@@ -11,12 +11,14 @@ import (
 type Handlers struct {
 	app     *config.Application
 	service core.UserService
+	access  core.AccessStore
 }
 
-func New(app *config.Application, service core.UserService) *Handlers {
+func New(app *config.Application, service core.UserService, access core.AccessStore) *Handlers {
 	return &Handlers{
 		app:     app,
 		service: service,
+		access:  access,
 	}
 }
 

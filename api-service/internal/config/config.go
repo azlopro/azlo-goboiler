@@ -41,6 +41,7 @@ type Config struct {
 	RedisPort            int      `mapstructure:"REDIS_PORT"`
 	RedisPassword        string   `mapstructure:"REDIS_PASSWORD"`
 	RateLimit            int      `mapstructure:"RATE_LIMIT"`
+	AllowRegistration    bool     `mapstructure:"ALLOW_REGISTRATION"`
 	LogLevel             string   `mapstructure:"LOG_LEVEL"`
 	RequestTimeout       int      `mapstructure:"REQUEST_TIMEOUT_SECONDS"`
 	JWTExpirationHours   int      `mapstructure:"JWT_EXPIRATION_HOURS"`
@@ -80,7 +81,8 @@ func Load() (config Config, err error) {
 		viper.SetDefault("JWT_EXPIRATION_HOURS", 24)
 	} else {
 		viper.SetDefault("PORT", 8080)
-		viper.SetDefault("RATE_LIMIT", 100)
+		// Per address, which a whole office can share. Logins and registrations have stricter limits.
+		viper.SetDefault("RATE_LIMIT", 600)
 		viper.SetDefault("LOG_LEVEL", "debug")
 		viper.SetDefault("REQUEST_TIMEOUT_SECONDS", 60)
 		viper.SetDefault("JWT_EXPIRATION_HOURS", 168)
@@ -89,6 +91,7 @@ func Load() (config Config, err error) {
 	}
 
 	// Universal Defaults
+	viper.SetDefault("ALLOW_REGISTRATION", true)
 	viper.SetDefault("CORS_ALLOWED_ORIGINS", []string{"https://localhost", "https://localhost:443"})
 	viper.SetDefault("DB_HOST", "localhost")
 	viper.SetDefault("DB_PORT", 5432)
