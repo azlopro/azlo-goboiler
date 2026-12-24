@@ -6,7 +6,7 @@
 
 *Built for speed, security, and scalability*
 
-[![Go Version](https://img.shields.io/badge/Go-1.24+-00ADD8?style=for-the-badge&logo=go)](https://go.dev/)
+[![Go Version](https://img.shields.io/badge/Go-1.27-00ADD8?style=for-the-badge&logo=go)](https://go.dev/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-18-316192?style=for-the-badge&logo=postgresql)](https://www.postgresql.org/)
 [![Redis](https://img.shields.io/badge/Redis-8-DC382D?style=for-the-badge&logo=redis)](https://redis.io/)
 [![Podman](https://img.shields.io/badge/Podman-Rootless-892CA0?style=for-the-badge&logo=podman)](https://podman.io/)
@@ -30,8 +30,10 @@
 - **JWT Authentication** - Secure, stateless auth with HTTP-only cookies
 - **Redis-Backed Rate Limiting** - Protect against abuse with distributed rate limiting
 - **Strict Security Headers** - CSP, HSTS, X-Frame-Options, and more
-- **SSL/TLS Everywhere** - End-to-end encryption for all communications
+- **Post-Quantum TLS** - Browsers that support it get a key exchange made to resist quantum computers
 - **Container Secrets** - No plain-text credentials in containers
+- **Private Logs** - Searches, passwords and emails are kept out, and logs are deleted after 30 days
+- **Activity Log** - Who changed what, which the app cannot edit afterwards
 - **Roles and Locations** - Admins see only their own locations, checked in the database on every request
 
 ### 👁️ **Full Observability Stack**
@@ -39,7 +41,8 @@ Pre-configured **LGTM Stack** (Loki, Grafana, Tempo, Prometheus):
 - 📊 **Metrics** - Real-time system and application metrics
 - 📝 **Logs** - Centralized log aggregation and search
 - 🔍 **Traces** - Distributed tracing across services
-- 📈 **Dashboards** - Beautiful, pre-built Grafana dashboards
+- 📈 **Dashboards** - Pre-built Grafana dashboards
+- 🔔 **Alerts** - When the API is down, logins are being guessed, the disk fills up and more, also by email
 
 ### 🐳 **Production Ready**
 - **Multi-Stage Builds** - Optimized images using Distroless
@@ -48,14 +51,15 @@ Pre-configured **LGTM Stack** (Loki, Grafana, Tempo, Prometheus):
 - **Graceful Shutdown** - Clean service termination and resource cleanup
 
 ### ⚡ **High Performance**
-- **Go 1.24+** - Latest Go runtime with improved performance
+- **Go 1.27** - Latest Go runtime with improved performance
 - **pgx Connection Pooling** - Optimized PostgreSQL connections
 - **Redis Caching** - Fast, distributed caching layer
 - **Efficient Resource Usage** - Minimal memory footprint
 
 ### 📱 **Modern UI**
 - **Light and Dark** - Follows the system setting, on phones and desktops
-- **Admin Pages** - Manage users, roles and locations
+- **Admin Pages** - Manage users, roles, locations and invites, with a search across all settings
+- **Local Time** - Danish by default, and follows summer and winter time by itself
 - **Easy to Rebrand** - Name, colours and logo each live in one place
 - **Vanilla JS** - No frameworks, no build step and nothing loaded from other sites
 
@@ -126,8 +130,8 @@ Ensure you have the following installed:
 
 ```bash
 # 1. Clone the repository
-git clone https://github.com/your-username/azlo-go-template.git
-cd azlo-go-template
+git clone https://github.com/nibbabob/azlo-goboiler.git
+cd azlo-goboiler
 
 # 2. Configure environment
 cp .env.example .env   # then set APP_SECRET, e.g. to: openssl rand -hex 32
@@ -164,7 +168,7 @@ make test
 ### Project Structure
 
 ```
-azlo-go-template/
+azlo-goboiler/
 ├── api-service/              # Go API source code
 │   ├── cmd/
 │   │   ├── api/             # Main application entry point
@@ -175,6 +179,7 @@ azlo-go-template/
 │   │   ├── handlers/        # HTTP request handlers
 │   │   ├── middleware/      # Auth, logging, rate limiting
 │   │   ├── models/          # Data models
+│   │   ├── repository/      # Database queries
 │   │   ├── router/          # Route definitions
 │   │   ├── telemetry/       # OpenTelemetry setup
 │   │   └── validation/      # Input validation
@@ -205,13 +210,13 @@ azlo-go-template/
                     │ (Proxy) │  ← Rate Limiting
                     └────┬────┘  ← Security Headers
                          │
-        ┌────────────────┼────────────────┐
-        │                │                │
-   ┌────▼────┐     ┌─────▼─────┐   ┌────▼────┐
-   │   Go    │────▶│PostgreSQL │   │  Redis  │
-   │   API   │     │    DB     │   │ Cache   │
-   └────┬────┘     └───────────┘   └─────────┘
+        ┌────────────────┘
         │
+   ┌────▼────┐     ┌───────────┐   ┌─────────┐
+   │   Go    │────▶│PostgreSQL │   │  Redis  │
+   │   API   │──┐  │    DB     │   │ Cache   │
+   └────┬────┘  │  └───────────┘   └────▲────┘
+        │       └───────────────────────┘
         │ OpenTelemetry
         │
    ┌────▼──────────────────────────────────┐
@@ -256,6 +261,8 @@ podman exec azlo-api-1 /app/main make-superadmin <username>
 
 In development, the default `admin` user of a new database is already a superadmin.
 
+- **Dates and times:** use `TIMESTAMPTZ` columns, which store UTC, and show them with `time()` and `date()`
+  from `app.js`. "Today" in a query follows `TIME_ZONE`, summer and winter. Never add or subtract an hour yourself
 - **Limit your own data to a location:** give the table a `location_id` and add the
   `seesLocation` condition from `api-service/internal/repository/access_repo.go` to its queries
 - **Invite people:** Settings → Users → Invite someone. You get a link to send yourself, as the
@@ -272,6 +279,7 @@ In development, the default `admin` user of a new database is already a superadm
 | What | Where |
 |------|-------|
 | Name, menu and settings menu | top of `www/assets/app.js` |
+| Language of dates, and time zone | `LOCALE` and `TIME_ZONE` at the top of `www/assets/app.js`, and `TIME_ZONE` in `.env` or `quadlet/` |
 | Colours | top of `www/assets/style.css` |
 | Icons | `www/assets/icons.svg` ([Phosphor](https://phosphoricons.com), MIT) |
 | Fonts | `www/assets/fonts/`. Browsers keep them for 30 days, so give a changed font a new file name |
@@ -289,19 +297,19 @@ Design rules for the frontend are in `.claude/skills/frontend/SKILL.md`. Claude 
 
 1. **Create Handler** - Add a new function in `api-service/internal/handlers/`
 2. **Register Route** - Add it to `api-service/internal/router/router.go`
-3. **Test** - The API hot-reloads on restart
+3. **Test** - Run `make test`, then rebuild the API
 
 ```bash
 # Rebuild just the API service after code changes
 podman-compose up -d --build api
 ```
 
-### Database Migrations
+### Database Changes
 
-The project uses `scripts/init-db-ssl.sh` for initial setup. For ongoing schema changes:
-
-1. Add `.sql` files to the `docker-entrypoint-initdb.d` volume
-2. Or integrate a migration tool like [golang-migrate](https://github.com/golang-migrate/migrate)
+The API creates its tables when it starts, in `api-service/internal/database/database.go`.
+Add your own there, written so they can run every time (`CREATE TABLE IF NOT EXISTS`,
+`ADD COLUMN IF NOT EXISTS`). For larger projects, use a migration tool like
+[golang-migrate](https://github.com/golang-migrate/migrate).
 
 ### Environment Variables
 
@@ -319,6 +327,9 @@ POSTGRES_PASSWORD=secure-password
 
 # Redis
 REDIS_PASSWORD=secure-password
+
+# Decides which day something belongs to, with summer and winter time
+TIME_ZONE=Europe/Copenhagen
 
 # Monitoring
 GRAFANA_PORT=3000
@@ -372,9 +383,8 @@ Before going to production:
 - [ ] Generate strong `APP_SECRET` (min 32 characters)
 - [ ] Use proper SSL certificates (Let's Encrypt)
 - [ ] Configure firewall rules
-- [ ] Enable log aggregation
+- [ ] Set up email for alerts, and a time limit for the server's own log
 - [ ] Set up automated backups
-- [ ] Configure monitoring alerts
 - [ ] Review and update CORS origins
 - [ ] Enable rate limiting appropriate for your traffic
 
@@ -394,14 +404,53 @@ Access pre-built dashboards at `http://localhost:3000`:
 In production Grafana is not public. Open it through SSH with
 `./scripts/grafana-tunnel.sh <ssh-host>`.
 
+### Private Data in Logs
+
+These defaults make it easier to look after personal data. They do not replace your own
+privacy policy, or the agreements you need with customers and suppliers.
+
+| What | Default | Change it in |
+|---|---|---|
+| Searches, passwords, emails and usernames | Never in logs or traces. `TestLogsAndTracesHoldNothingPrivate` fails if that changes | - |
+| Logs, with visitors' addresses | Deleted after 30 days | `loki/loki-config.yml` |
+| The server's own log | No time limit until you run the command that the deploy script shows | `/etc/systemd/journald.conf.d/azlo.conf` |
+| Traces, with visitors' addresses | Deleted after an hour | `tempo/tempo-config.yml` |
+| Activity log | Deleted after a year | `ActivityDays` in `api-service/internal/database/database.go` |
+| Who can read logs, traces and metrics | Only Grafana. nginx and the database cannot reach them | `quadlet/azlo-monitor.network` |
+
+If nginx cannot reach the API, its own error log holds the full address, also what was searched
+for. That part is removed before it reaches Grafana, but stays in the server's own log.
+
+**The activity log** (Settings → Activity, superadmins only) shows logins and who changed users,
+locations and settings. The app can only add to it. To log your own actions, call `record()` in
+`api-service/internal/repository/activity_repo.go` in the same transaction as the change, and add
+a sentence to `www/assets/activity.js`.
+
+### Alerts
+
+Grafana → Alerting shows: API down (no container answers), an API container that hangs, many
+server errors, many failed logins, disk almost full, certificate expires soon, and logs that have
+stopped. Change the limits in `grafana/provisioning/alerting/rules.yml`.
+
+To also get them by email, set these before the first `./scripts/deploy-prod.sh`:
+
+```bash
+export ALERT_EMAIL=you@example.com GRAFANA_SMTP_USER=you@example.com GRAFANA_SMTP_PASSWORD=app-password
+```
+
+The mail server is `GF_SMTP_HOST` in `quadlet/azlo-grafana.container`. To change a value later,
+replace its secret and deploy again:
+
+```bash
+printf %s you@example.com | podman secret create --replace azlo_alert_email -
+```
+
 ### Prometheus Metrics
 
 Custom metrics exposed at `/metrics`:
 
-- `http_request_duration_seconds` - Request latency histogram
-- `http_requests_total` - Total HTTP requests by status code
-- Database connection pool stats
-- Redis operation metrics
+- `http_request_duration_seconds` - Time and number of requests, by route and status code
+- `db_pool_connections` and `db_pool_max_connections` - Database connections
 
 ### Distributed Tracing
 
@@ -416,21 +465,19 @@ OpenTelemetry traces are automatically collected:
 
 ## 🧪 Testing
 
-Run the comprehensive test suite:
+Run all tests against a temporary database:
 
 ```bash
-./scripts/test.sh
+make test
 ```
 
-**Test Coverage:**
-- ✅ Health endpoints
-- ✅ Security headers
-- ✅ User registration & authentication
-- ✅ Protected endpoints
-- ✅ Input validation
-- ✅ Rate limiting
-- ✅ Database connectivity
-- ✅ Error handling
+They cover, among other things:
+
+- ✅ Login, logout, registration, passwords and invites
+- ✅ That each role reaches only what it should, also through the API directly
+- ✅ Rate limiting and guessing of passwords
+- ✅ That logs and traces hold nothing private, and the activity log cannot be changed
+- ✅ Days with 23 and 25 hours, when the clocks change
 
 ---
 
