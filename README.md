@@ -32,6 +32,7 @@
 - **Strict Security Headers** - CSP, HSTS, X-Frame-Options, and more
 - **SSL/TLS Everywhere** - End-to-end encryption for all communications
 - **Docker Secrets** - No plain-text credentials in containers
+- **Roles and Locations** - Admins see only their own locations, checked in the database on every request
 
 ### 👁️ **Full Observability Stack**
 Pre-configured **LGTM Stack** (Loki, Grafana, Tempo, Prometheus):
@@ -53,10 +54,10 @@ Pre-configured **LGTM Stack** (Loki, Grafana, Tempo, Prometheus):
 - **Efficient Resource Usage** - Minimal memory footprint
 
 ### 📱 **Modern UI**
-- **Responsive Design** - Mobile-first, glassmorphism UI
-- **Dark Mode** - Beautiful, easy-on-the-eyes interface
-- **Vanilla JS** - No heavy frameworks, just clean JavaScript
-- **RESTful Dashboard** - Complete user management interface
+- **Light and Dark** - Follows the system setting, on phones and desktops
+- **Admin Pages** - Manage users, roles and locations
+- **Easy to Rebrand** - Name, colours and logo each live in one place
+- **Vanilla JS** - No frameworks, no build step and nothing loaded from other sites
 
 ---
 
@@ -148,7 +149,7 @@ make test
 | 🌐 **Web App** | `https://localhost` | See below |
 | 📊 **Grafana** | `http://localhost:3000` | admin / adminadmin |
 | 📈 **Prometheus** | `http://localhost:9090` | - |
-| 💚 **API Health** | `https://localhost/health` | - |
+| 💚 **API Health** | `https://localhost/health` (development only) | - |
 
 **Default User Credentials** (Development):
 - Username: `admin`
@@ -225,6 +226,60 @@ azlo-go-template/
    │                └─────────┘           │
    └───────────────────────────────────────┘
 ```
+
+---
+
+## 👥 Users and Roles
+
+| | Superadmin | Admin | User |
+|---|---|---|---|
+| Sees | Everyone, at all locations | Users at their own locations | Only themselves |
+| Creates, renames and deletes locations | ✅ | ❌ | ❌ |
+| Changes roles | ✅ | ❌ | ❌ |
+| Invites people | With any role, to any location | Users, to their own locations | ❌ |
+| Opens or closes sign-up | ✅ | ❌ | ❌ |
+| Moves users between locations | ✅ | Between their own | ❌ |
+| Deactivates accounts | ✅ | Users who only belong to their own locations | ❌ |
+
+Anyone can belong to several locations. New accounts are users without a location,
+so only superadmins see them until they get one. The last superadmin cannot be removed.
+
+Register an account on the site, then make it superadmin from the command line:
+
+```bash
+# Development
+docker compose exec api /app/main make-superadmin <username>
+
+# Production, on the server
+sudo docker exec $(sudo docker ps -qf name=azlo_api | head -1) /app/main make-superadmin <username>
+```
+
+In development, the default `admin` user of a new database is already a superadmin.
+
+- **Limit your own data to a location:** give the table a `location_id` and add the
+  `seesLocation` condition from `api-service/internal/repository/access_repo.go` to its queries
+- **Invite people:** Settings → Users → Invite someone. You get a link to send yourself, as the
+  app sends no email. It works once, for 7 days, and stops if the inviter loses their access
+- **Close registration:** Settings → Sign-up. `ALLOW_REGISTRATION` in `.env` is only the
+  starting value, used until a superadmin changes the switch. Invites always work
+- **Add a role:** add it to `Roles` in `api-service/internal/models/user.go` and to
+  `ROLES` in `www/assets/app.js`, then protect its routes with `mw.RequireRole("editor")`
+
+---
+
+## 🎨 Make It Yours
+
+| What | Where |
+|------|-------|
+| Name, menu and settings menu | top of `www/assets/app.js` |
+| Colours | top of `www/assets/style.css` |
+| Icons | `www/assets/icons.svg` ([Phosphor](https://phosphoricons.com), MIT) |
+| Fonts | `www/assets/fonts/`. Browsers keep them for 30 days, so give a changed font a new file name |
+| What the settings search finds | `ENTRIES` in `www/assets/search.js` |
+| Logo | `www/assets/logo.svg`, and the same shape in `mark()` in `app.js` |
+| Start page | `www/index.html` and `www/assets/home.js` |
+
+Design rules for the frontend are in `.claude/skills/frontend/SKILL.md`. Claude Code reads them by itself.
 
 ---
 
@@ -326,10 +381,13 @@ Before going to production:
 
 Access pre-built dashboards at `http://localhost:3000`:
 
-- **Main API Dashboard** - Request rates, error logs, traces
-- **System Metrics** - CPU, memory, disk usage
-- **Database Performance** - Connection pool stats, query performance
-- **Redis Metrics** - Cache hit rates, memory usage
+- **Overview** - Is the app healthy right now? Opens first
+- **API** - Speed and errors per route, database connections, memory, traces
+- **Live Requests** - Everything reaching nginx, updated every 5 seconds
+- **Server and Containers** - CPU, memory, disk and network (production only)
+
+In production Grafana is not public. Open it through SSH with
+`./scripts/grafana-tunnel.sh <ssh-host>`.
 
 ### Prometheus Metrics
 
