@@ -1,141 +1,61 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Settings - App Template</title>
-    
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <link href="https://cdn.jsdelivr.net/npm/remixicon@3.5.0/fonts/remixicon.css" rel="stylesheet" integrity="sha384-2+8OcleUOxnP/2cYXK9FBoMe12ojS0iPrrJy9Um4ICFk2AXl8iODUaIoUKI6TmGj" crossorigin="anonymous">
-    
-    <link rel="stylesheet" href="style.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Account</title>
+  <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
+  <link rel="preload" href="/assets/fonts/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="modulepreload" href="/assets/app.js">
+  <link rel="modulepreload" href="/assets/search.js">
+  <script type="module" blocking="render" src="/assets/settings.js"></script>
 </head>
-<body>
-    <div class="app-layout">
-        <aside class="sidebar" id="sidebar">
-            <div class="brand">
-                <div class="brand-logo"><i class="ri-stack-fill"></i></div>
-<span class="brand-text">SaaS<span class="text-accent">Template</span></span>
-            </div>
-
-            <div class="sidebar-content">
-                <div class="nav-section">
-                    <div class="nav-header">Navigation</div>
-                    <nav class="nav-list">
-                        <a href="index.html" class="nav-item">
-                            <i class="ri-dashboard-line"></i>
-                            <span>Dashboard</span>
-                        </a>
-                    </nav>
-                </div>
-            </div>
-
-            <div class="sidebar-footer">
-                <a href="settings.html" class="nav-item active">
-                    <i class="ri-settings-3-fill"></i>
-                    <span>Settings</span>
-                </a>
-                <button class="nav-item logout-btn" id="logoutBtn">
-                    <i class="ri-logout-box-r-line"></i>
-                    <span>Logout</span>
-                </button>
-            </div>
-        </aside>
-
-        <header class="mobile-header">
-            <div class="brand-mobile">
-                <i class="ri-radar-fill text-accent"></i>
-                <span>App Template</span>
-            </div>
-            <button class="btn-icon" id="mobileMenuBtn">
-                <i class="ri-menu-line"></i>
-            </button>
-        </header>
-
-        <main class="main-content">
-            <header class="top-bar">
-                <div>
-                    <h2 id="pageTitle">User Settings</h2>
-                    <p class="text-muted text-sm">Manage your account</p>
-                </div>
-            </header>
-
-            <div class="split-layout">
-                <aside class="fixed-width" style="width: 240px;">
-                    <div class="alert-card" style="padding: 0.5rem;">
-                        <nav class="nav-list" id="settingsTabs">
-                            <button class="nav-item active" data-tab="profile">
-                                <i class="ri-user-line"></i> Profile
-                            </button>
-                            <button class="nav-item" data-tab="security">
-                                <i class="ri-shield-key-line"></i> Security
-                            </button>
-                        </nav>
-                    </div>
-                </aside>
-
-                <div class="flex-grow">
-                    <section id="profile" class="settings-panel active">
-                        <div class="alert-card">
-                            <div class="card-head">
-                                <div class="card-title">
-                                    <h4>Personal Information</h4>
-                                </div>
-                            </div>
-                            <form id="profileForm">
-                                <div class="form-group">
-                                    <label for="settingsUsername">Username</label>
-                                    <input type="text" id="settingsUsername" required>
-                                </div>
-                                <div class="form-group">
-                                    <label for="settingsEmail">Email Address</label>
-                                    <input type="email" id="settingsEmail" required>
-                                </div>
-                                <div class="form-group" style="margin-top: 2rem; text-align: right;">
-                                    <button type="submit" class="btn btn-primary">Save Changes</button>
-                                </div>
-                            </form>
-                        </div>
-                    </section>
-
-                    <section id="security" class="settings-panel" style="display: none;">
-                        <div class="alert-card">
-                            <div class="card-head">
-                                <div class="card-title">
-                                    <h4>Change Password</h4>
-                                </div>
-                            </div>
-                            <form id="passwordForm">
-                                <div class="form-group">
-                                    <label for="currentPassword">Current Password</label>
-                                    <input type="password" id="currentPassword" required autocomplete="current-password">
-                                </div>
-                                <div class="form-row">
-                                    <div class="form-group">
-                                        <label for="newPassword">New Password</label>
-                                        <input type="password" id="newPassword" required autocomplete="new-password" minlength="8">
-                                    </div>
-                                    <div class="form-group">
-                                        <label for="confirmNewPassword">Confirm New</label>
-                                        <input type="password" id="confirmNewPassword" required autocomplete="new-password">
-                                    </div>
-                                </div>
-                                <div class="form-group" style="margin-top: 1rem; text-align: right;">
-                                    <button type="submit" class="btn btn-danger">Update Password</button>
-                                </div>
-                            </form>
-                        </div>
-                    </section>
-
-                </div>
-            </div>
-        </main>
-    </div>
-
-    <div id="toastContainer"></div>
-
-    <script type="module" src="settings.js"></script>
+<body class="settings">
+  <header class="band">
+    <div class="bar"></div>
+    <p class="area">Settings</p>
+  </header>
+  <nav class="side" aria-label="Settings" hidden></nav>
+  <main>
+    <h1><svg class="icon tile is-account" aria-hidden="true"><use href="/assets/icons.svg#account"></use></svg>Account</h1>
+    <section class="setting panel">
+      <div>
+        <h2><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#account"></use></svg>Profile</h2>
+        <p class="muted">You can log in with either your username or your email.</p>
+      </div>
+      <form id="profile" data-jump>
+        <div>
+          <label for="username">Username</label>
+          <input id="username" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required minlength="3" maxlength="50" pattern="[A-Za-z0-9]+" title="Letters and numbers only">
+        </div>
+        <div>
+          <label for="email">Email</label>
+          <input id="email" name="email" type="email" autocomplete="email" required maxlength="100">
+        </div>
+        <p class="message" role="alert"></p>
+        <div><button class="button" type="submit">Save profile</button></div>
+      </form>
+    </section>
+    <section class="setting panel">
+      <div>
+        <h2><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#password"></use></svg>Password</h2>
+        <p class="muted">Changing it logs you out on all your other devices.</p>
+      </div>
+      <form id="password" data-jump>
+        <input id="account" autocomplete="username" hidden readonly>
+        <div>
+          <label for="current">Current password</label>
+          <input id="current" name="current_password" type="password" autocomplete="current-password" required>
+        </div>
+        <div>
+          <label for="new">New password</label>
+          <input id="new" name="new_password" type="password" autocomplete="new-password" required minlength="8" maxlength="72" data-rules>
+        </div>
+        <p class="message" role="alert"></p>
+        <div><button class="button" type="submit">Change password</button></div>
+      </form>
+    </section>
+  </main>
 </body>
 </html>

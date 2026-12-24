@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Users</title>
+  <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
+  <link rel="preload" href="/assets/fonts/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="modulepreload" href="/assets/app.js">
+  <link rel="modulepreload" href="/assets/search.js">
+  <script type="module" blocking="render" src="/assets/users.js"></script>
+</head>
+<body class="settings">
+  <header class="band">
+    <div class="bar"></div>
+    <p class="area">Settings</p>
+  </header>
+  <nav class="side" aria-label="Settings" hidden></nav>
+  <main>
+    <h1><svg class="icon tile is-users" aria-hidden="true"><use href="/assets/icons.svg#users"></use></svg>Users</h1>
+    <details id="pending" hidden>
+      <summary></summary>
+      <ul class="rows"></ul>
+    </details>
+    <section class="panel">
+      <div class="tools">
+        <div>
+          <div>
+            <label for="search">Find a user</label>
+            <input id="search" type="search" placeholder="Name or email" autocomplete="off" maxlength="100">
+          </div>
+          <div>
+            <label for="location">Location</label>
+            <select id="location"><option value="">All</option></select>
+          </div>
+        </div>
+        <button class="button" type="button" id="invite" data-jump><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#invite"></use></svg>Invite someone</button>
+      </div>
+      <p class="muted" id="count" role="status"></p>
+      <table hidden>
+        <thead><tr><th>User</th><th>Locations</th><th>Role</th><th>Last login</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <p id="none" class="none" hidden></p>
+      <div class="pager" hidden>
+        <p class="muted" id="where"></p>
+        <span>
+          <button class="button quiet small" type="button" id="back">Previous</button>
+          <button class="button quiet small" type="button" id="next">Next</button>
+        </span>
+      </div>
+    </section>
+  </main>
+  <dialog id="edit-dialog" aria-labelledby="who">
+    <form id="edit">
+      <h2 id="who"></h2>
+      <p class="muted" id="about"></p>
+      <div id="role-field">
+        <label for="role">Role</label>
+        <select id="role" aria-describedby="role-hint"></select>
+        <p class="hint" id="role-hint"></p>
+      </div>
+      <fieldset>
+        <legend>Locations</legend>
+        <div class="checks" id="places"></div>
+        <p class="hint" id="elsewhere" hidden>Also works at a location you do not manage. Only a superadmin can deactivate them.</p>
+      </fieldset>
+      <label class="check"><input type="checkbox" id="active"> Can log in</label>
+      <p class="message" role="alert"></p>
+      <div class="actions">
+        <button class="button quiet" type="button" data-close>Cancel</button>
+        <button class="button" type="submit">Save</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="invite-dialog" aria-labelledby="invite-title">
+    <form id="new-invite">
+      <h2 id="invite-title">Invite someone</h2>
+      <p class="muted">You get a link to send them. They choose their own username and password.</p>
+      <div>
+        <label for="invite-email">Their email</label>
+        <input id="invite-email" type="email" autocomplete="off" required maxlength="100">
+      </div>
+      <div id="invite-role-field">
+        <label for="invite-role">Role</label>
+        <select id="invite-role" aria-describedby="invite-role-hint"></select>
+        <p class="hint" id="invite-role-hint"></p>
+      </div>
+      <fieldset>
+        <legend>Locations</legend>
+        <div class="checks" id="invite-places"></div>
+      </fieldset>
+      <p class="message" role="alert"></p>
+      <div class="actions">
+        <button class="button quiet" type="button" data-close>Cancel</button>
+        <button class="button" type="submit">Create link</button>
+      </div>
+    </form>
+  </dialog>
+  <dialog id="link-dialog" aria-labelledby="link-title">
+    <form method="dialog">
+      <h2 id="link-title">Send this link</h2>
+      <p id="link-about"></p>
+      <div>
+        <label for="link">Invite link</label>
+        <input id="link" readonly>
+        <p class="hint">Copy it now, because it is not shown again. No email is sent for you.</p>
+      </div>
+      <div class="actions">
+        <button class="button quiet" type="submit">Done</button>
+        <button class="button" type="button" id="copy"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#copy"></use></svg><span>Copy link</span></button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

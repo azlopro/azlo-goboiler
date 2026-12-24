@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Locations</title>
+  <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
+  <link rel="preload" href="/assets/fonts/schibsted-grotesk.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/assets/style.css">
+  <link rel="modulepreload" href="/assets/app.js">
+  <link rel="modulepreload" href="/assets/search.js">
+  <script type="module" blocking="render" src="/assets/locations.js"></script>
+</head>
+<body class="settings">
+  <header class="band">
+    <div class="bar"></div>
+    <p class="area">Settings</p>
+  </header>
+  <nav class="side" aria-label="Settings" hidden></nav>
+  <main>
+    <h1><svg class="icon tile is-places" aria-hidden="true"><use href="/assets/icons.svg#places"></use></svg>Locations</h1>
+    <section class="panel">
+      <div class="tools">
+        <form id="add" data-jump>
+          <div>
+            <label for="name">New location</label>
+            <input id="name" name="name" placeholder="Name" autocomplete="off" required minlength="2" maxlength="100">
+          </div>
+          <button class="button" type="submit"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#plus"></use></svg>Add</button>
+          <p class="message" role="alert"></p>
+        </form>
+        <p class="muted" id="count" role="status"></p>
+      </div>
+      <table hidden>
+        <thead><tr><th>Location</th><th>Users</th><th>Admins</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <p id="none" class="none" hidden>No locations yet. Add the first one above.</p>
+    </section>
+  </main>
+  <dialog aria-labelledby="rename-title">
+    <form id="rename">
+      <h2 id="rename-title">Rename location</h2>
+      <div>
+        <label for="new-name">Name</label>
+        <input id="new-name" name="name" autocomplete="off" required minlength="2" maxlength="100">
+      </div>
+      <p class="message" role="alert"></p>
+      <div class="actions">
+        <button class="button quiet" type="button" data-close>Cancel</button>
+        <button class="button" type="submit">Save</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>
